@@ -14,6 +14,7 @@ from log21.colors import RED, GREEN, RESET
 from . import bundle, split_pdf, extract_text, pdf_to_image, remove_pages, watermark_pdf
 from .utils import parse_pages
 from .recipe import RecipeError, run_recipe
+from .templates import get_template, list_templates
 
 # yapf: ensable
 
@@ -398,6 +399,54 @@ def run_recipe_entry_point(
         sys.exit(1)
 
 
+def generate_recipe_entry_point(
+    template_name: Optional[str] = None,
+    output_path: Optional[Path] = None,
+    /,
+    verbose: bool = False
+) -> None:
+    """Generate a template recipe file.
+
+    When called without a template name, lists all available templates. When called with
+    a template name, writes the template to the given output path (or stdout if no
+    output path is given).
+
+    :param template_name: Name of the template to generate.
+    :param output_path: Path to write the generated recipe to.
+    :param verbose: Print verbose output.
+    """
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    if template_name is None:
+        templates = list_templates()
+        log21.info('Available recipe templates:\n')
+        for name, desc in templates:
+            print(f'  {name}')
+            print(f'    {desc}')
+        log21.info('\nUsage: pdf-helper generate-recipe <template_name> [output_path]')
+        return
+
+    try:
+        yaml_content = get_template(template_name)
+    except KeyError:
+        log21.critical(f'Unknown template: `{template_name}`')
+        print('\nAvailable templates:')
+        for name, desc in list_templates():
+            print(f'  {name}  - {desc}')
+        sys.exit(1)
+
+    if output_path is None:
+        print(yaml_content)
+    else:
+        if output_path.exists():
+            log21.critical(f'Output file `{output_path}` already exists. '
+                           'Use --force to overwrite.')
+            sys.exit(1)
+        output_path.write_text(yaml_content, encoding='utf-8')
+        log21.info(f'Generated recipe template at `{output_path}`')
+
+
 def main() -> None:
     try:
         if sys.platform == 'win32':
@@ -412,7 +461,8 @@ def main() -> None:
                 'add-watermark': watermark_pdf_entry_point,
                 'extract-text': extract_text_entry_point,
                 'split': split_pdf_entry_point,
-                'run-recipe': run_recipe_entry_point
+                'run-recipe': run_recipe_entry_point,
+                'generate-recipe': generate_recipe_entry_point
             }
         )
     except KeyboardInterrupt:

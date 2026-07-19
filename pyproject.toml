@@ -1,6 +1,6 @@
 [project]
 name = "PDF-Helper"
-version = "0.3.2"
+version = "0.4.0"
 authors = [
   {name = "CodeWriter21(Mehrad Pooryoussof)", email = "CodeWriter21@gmail.com"}
 ]
