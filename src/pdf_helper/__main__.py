@@ -13,7 +13,7 @@ from log21.colors import RED, GREEN, RESET
 
 from . import bundle, split_pdf, extract_text, pdf_to_image, remove_pages, watermark_pdf
 from .utils import parse_pages
-from .recipe import run_recipe
+from .recipe import RecipeError, run_recipe
 
 # yapf: ensable
 
@@ -229,9 +229,13 @@ def extract_text_entry_point(
     else:
         log21.info(f'Extracting text from `{input_path}`...')
 
-    text = extract_text(
-        input_path, pages_to_extract_from_, max_number_of_characters, reverse_lines
-    )
+    try:
+        text = extract_text(
+            input_path, pages_to_extract_from_, max_number_of_characters, reverse_lines
+        )
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
     if output_path:
         if not characters_to_split:
             with output_path.open('w', encoding='utf-8') as file:
@@ -290,7 +294,11 @@ def split_pdf_entry_point(
             sys.exit(1)
 
     log21.info(f'Splitting `{input_path}`...')
-    number_of_pdfs = split_pdf(input_path, output_directory, split_points_)
+    try:
+        number_of_pdfs = split_pdf(input_path, output_directory, split_points_)
+    except PermissionError as e:
+        log21.critical(str(e))
+        sys.exit(1)
     if number_of_pdfs > 1:
         log21.info(f'Split {input_path} to {number_of_pdfs} PDF files!')
 
@@ -380,7 +388,14 @@ def run_recipe_entry_point(
     if force:
         os.environ['PDF_HELPER_RECIPE_FORCE'] = '1'
 
-    run_recipe(recipe_path)
+    try:
+        run_recipe(recipe_path)
+    except RecipeError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+    except Exception as e:
+        log21.critical(f'Unexpected error: {e.__class__.__name__}: {e}')
+        sys.exit(1)
 
 
 def main() -> None:

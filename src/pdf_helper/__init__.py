@@ -2,7 +2,6 @@
 
 import io
 import os
-import sys
 from typing import Optional, Sequence, Collection
 from pathlib import Path
 
@@ -11,7 +10,7 @@ import pypdfium2 as pdfium
 from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfDocument
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 __all__ = [
     "bundle",
@@ -223,13 +222,11 @@ def extract_text(
     if pages_to_extract_from:
         pages_to_extract_from = sorted(pages_to_extract_from)
         if pages_to_extract_from[0] < 1:
-            log21.critical("Pages must be >= 1")
-            sys.exit(1)
+            raise ValueError("Pages must be >= 1")
         if pages_to_extract_from[-1] > len(pdf):
-            log21.critical(
+            raise ValueError(
                 f"Page {pages_to_extract_from[-1]} does not exist in `{input_file}`"
             )
-            sys.exit(1)
         log21.info(
             f"Extracting text from {len(pages_to_extract_from)} page"
             + ("s" if len(pages_to_extract_from) > 1 else "")
@@ -311,13 +308,12 @@ def split_pdf(
         try:
             writer.save(output_file)
             log21.info(f"Saved split file to {output_file}")
-        except PermissionError:
-            log21.critical(
+        except PermissionError as err:
+            raise PermissionError(
                 f"Cannot write to output file `{output_file}`.\n"
                 "Check the file permissions and close any applications that may be "
                 "using the file, then try again."
-            )
-            sys.exit(1)
+            ) from err
         finally:
             writer.close()
 

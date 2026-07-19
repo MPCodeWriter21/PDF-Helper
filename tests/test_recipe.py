@@ -402,7 +402,7 @@ def test_run_recipe_overwrite_protection(test_pdf: Path, tmp_path: Path) -> None
         ]
     }
     p = make_recipe(recipe, tmp_path)
-    with pytest.raises(SystemExit):
+    with pytest.raises(RecipeError):
         run_recipe(str(p))
 
 
@@ -438,7 +438,7 @@ def test_run_recipe_unknown_operation(tmp_path: Path) -> None:
         ]
     }
     p = make_recipe(recipe, tmp_path)
-    with pytest.raises(SystemExit):
+    with pytest.raises(RecipeError):
         run_recipe(str(p))
 
 
@@ -468,7 +468,7 @@ def test_run_recipe_cleanup_on_failure(tmp_path: Path) -> None:
         "steps": [{"operation": "nonexistent", "output": str(td / "out.pdf")}],
     }
     p = make_recipe(recipe, tmp_path)
-    with pytest.raises(SystemExit):
+    with pytest.raises(RecipeError):
         run_recipe(str(p))
     assert not td.exists()
 

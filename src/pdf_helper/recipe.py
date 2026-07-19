@@ -1,7 +1,6 @@
 # yapf: disable
 
 import os
-import sys
 import shutil
 from pathlib import Path
 
@@ -328,9 +327,9 @@ def run_recipe(recipe_path: str | Path) -> None:
         log21.info(f"Recipe '{name}' completed successfully!")
     except RecipeError as ex:
         log21.critical(f"Recipe failed: {ex}")
-        sys.exit(1)
+        raise
     except Exception as ex:
         log21.critical(f"Unexpected error in recipe: {ex.__class__.__name__}: {ex}")
-        sys.exit(1)
+        raise
     finally:
         ctx.cleanup()
