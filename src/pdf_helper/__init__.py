@@ -67,7 +67,7 @@ def bundle(
             try:
                 reader = PdfDocument(input_file)
                 writer.import_pages(reader)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- input may be image bytes, not a PDF
                 image = Image.open(input_file)
                 bitmap = PdfBitmap.from_pil(image)
                 pdf_image = PdfImage.new(writer)
@@ -82,7 +82,8 @@ def bundle(
                 bitmap.close()
                 image.close()
         else:
-            raise ValueError(f"Unsupported input file type: {type(input_file)}")
+            # Public API historically raises ValueError here; keep it.
+            raise ValueError(f"Unsupported input file type: {type(input_file)}")  # noqa: TRY004
     writer.save(output_stream)
     return len(writer)
 

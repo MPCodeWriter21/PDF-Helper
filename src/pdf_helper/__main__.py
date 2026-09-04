@@ -5,15 +5,21 @@
 import os
 import sys
 import importlib.util
-from typing import Optional
 from pathlib import Path
 from collections.abc import Sequence
 
 import log21
 from log21.colors import RED, GREEN, RESET
 
-from . import (bundle, split_pdf, list_fonts, extract_text, pdf_to_image, remove_pages,
-               watermark_pdf)
+from . import (
+    bundle,
+    split_pdf,
+    list_fonts,
+    extract_text,
+    pdf_to_image,
+    remove_pages,
+    watermark_pdf,
+)
 from .utils import parse_pages
 from .recipe import RecipeError, run_recipe
 from .templates import get_template, list_templates
@@ -128,7 +134,7 @@ def pdf_to_image_entry_point(
     input_path: Path,
     output_directory: Path,
     /,
-    pages_to_convert: Optional[str] = None,
+    pages_to_convert: str | None = None,
     scale: int = 2,
     force: bool = False,
     verbose: bool = False
@@ -187,8 +193,8 @@ def pdf_to_image_entry_point(
 def extract_text_entry_point(
     input_path: Path,
     /,
-    output_path: Optional[Path] = None,
-    pages_to_extract_from: Optional[str] = None,
+    output_path: Path | None = None,
+    pages_to_extract_from: str | None = None,
     max_number_of_characters: int = -1,
     characters_to_split: int = 0,
     reverse_lines: bool = False,
@@ -264,7 +270,7 @@ def split_pdf_entry_point(
     input_path: Path,
     output_directory: Path,
     /,
-    split_points: Optional[str] = None,
+    split_points: str | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -309,16 +315,16 @@ def split_pdf_entry_point(
 def watermark_pdf_entry_point(
     input_path: Path,
     output_path: Path,
-    watermark_text: Optional[str] = None,
+    watermark_text: str | None = None,
     /,
     position: str = 'center',
     font_size: int = 36,
     opacity: float = 0.2,
     rotation: float = -45.0,
-    watermark_image: Optional[Path] = None,
+    watermark_image: Path | None = None,
     image_scale: float = 0.5,
-    pages: Optional[str] = None,
-    font: Optional[str] = None,
+    pages: str | None = None,
+    font: str | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -390,7 +396,7 @@ def watermark_pdf_entry_point(
 
 
 def list_fonts_entry_point(
-    query: Optional[str] = None,
+    query: str | None = None,
     /,
     verbose: bool = False
 ) -> None:
@@ -442,14 +448,14 @@ def run_recipe_entry_point(
     except RecipeError as e:
         log21.critical(str(e))
         sys.exit(1)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- report any recipe failure, then exit
         log21.critical(f'Unexpected error: {e.__class__.__name__}: {e}')
         sys.exit(1)
 
 
 def generate_recipe_entry_point(
-    template_name: Optional[str] = None,
-    output_path: Optional[Path] = None,
+    template_name: str | None = None,
+    output_path: Path | None = None,
     /,
     verbose: bool = False
 ) -> None:

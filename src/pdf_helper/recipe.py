@@ -9,10 +9,16 @@ import log21
 import pypdfium2 as pdfium
 from pypdfium2 import PdfImage, PdfBitmap, PdfDocument
 
-from . import (bundle as _bundle, split_pdf as _split_pdf, encrypt_pdf as _encrypt_pdf,
-               extract_text as _extract_text, pdf_to_image as _pdf_to_image,
-               remove_pages as _remove_pages, set_metadata as _set_metadata,
-               watermark_pdf as _watermark_pdf)
+from . import (
+    bundle as _bundle,
+    split_pdf as _split_pdf,
+    encrypt_pdf as _encrypt_pdf,
+    extract_text as _extract_text,
+    pdf_to_image as _pdf_to_image,
+    remove_pages as _remove_pages,
+    set_metadata as _set_metadata,
+    watermark_pdf as _watermark_pdf,
+)
 from .utils import parse_pages
 
 # yapf: enable

@@ -9,10 +9,21 @@ import pytest
 from pypdfium2 import PdfDocument
 
 from tests.conftest import make_recipe
-from pdf_helper.recipe import (OPERATIONS, Context, RecipeError, _load, run_recipe,
-                               _handle_split, _handle_bundle, _handle_encrypt,
-                               _handle_metadata, _handle_to_image, _handle_watermark,
-                               _handle_extract_text, _handle_remove_pages)
+from pdf_helper.recipe import (
+    OPERATIONS,
+    Context,
+    RecipeError,
+    _load,
+    run_recipe,
+    _handle_split,
+    _handle_bundle,
+    _handle_encrypt,
+    _handle_metadata,
+    _handle_to_image,
+    _handle_watermark,
+    _handle_extract_text,
+    _handle_remove_pages,
+)
 
 # yapf: enable
 
