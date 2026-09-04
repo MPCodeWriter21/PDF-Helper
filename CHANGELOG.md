@@ -6,6 +6,27 @@ All notable changes to PDF-Helper will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+[Unreleased]
+------------
+
+### Added
+
+- Watermark feature: `watermark_pdf()` overlays selectable vector text
+  (`watermark_text`) or an image file (`watermark_image`) with `position`,
+  `opacity`, `rotation`, `image_scale`, and per-page (`pages`) control
+- Recipe `watermark` operation supports `text` or `image` (+ `image_scale`,
+  `pages`); schema updated accordingly
+- `add-watermark` CLI accepts `--watermark-image`, `--image-scale`, `--pages`;
+  text argument is now optional when an image is given
+- Example recipe `examples/recipes/watermark-showcase.yaml` chaining a text
+  and an image watermark
+- `parse_position()` fix: single tokens (`center`), hyphenated pairs
+  (`bottom-right`), percent-range validation
+
+### Changed
+
+- Upgraded `pypdfium2` 5.3.0 → 5.13.0
+
 [0.4.0]
 -------
 

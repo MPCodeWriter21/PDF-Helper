@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
+name: "Watermark Showcase"
+description: >
+  Demonstrates both watermark modes on a sample document:
+  1. A diagonal "DRAFT" vector text watermark across every page.
+  2. A company logo image overlaid in the bottom-right corner (scaled down).
+  Prerequisites: place a `document.pdf` and a `logo.png` next to this file.
+version: "1.0"
+
+steps:
+  # Step 1: stamp selectable vector text across all pages.
+  - id: text_stamp
+    operation: watermark
+    input: document.pdf
+    text: "DRAFT"
+    position: center
+    font_size: 48
+    opacity: 0.15
+    rotation: 45.0
+    output: "{temp_dir}/draft-stamped.pdf"
+
+  # Step 2: overlay the logo image on pages 1-3 of the stamped file.
+  - id: logo_stamp
+    operation: watermark
+    input:
+      step: text_stamp
+    image: logo.png
+    image_scale: 0.5
+    position: bottom-right
+    opacity: 0.8
+    rotation: 0
+    pages: "1-3"
+    output: watermarked.pdf

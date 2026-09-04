@@ -16,7 +16,7 @@ Features
 + [x] **Remove pages**: Remove designated pages from a PDF
 + [x] **Extract text**: Export text from a PDF file and optionally save it to a text file
 + [x] **Recipe system**: Chain multiple operations together using YAML recipe files
-+ [ ] Add watermark to a PDF
++ [x] **Add watermark**: Overlay selectable vector text or an image on PDF pages
 + [ ] Encrypt a PDF
 + [ ] Decrypt a PDF
 + [ ] Extract images from a PDF
@@ -120,6 +120,22 @@ pdf-helper remove-pages <input_file> <output_file> <page_number_1>,<page_number_
 pdf-helper remove-pages 1.pdf new.pdf 1-3,6
 ```
 
+### Add watermark to a PDF
+
+Overlay selectable vector text or an image file on PDF pages:
+
+```bash
+# E.g. Stamp diagonal DRAFT text across all pages
+pdf-helper add-watermark my-pdf.pdf watermarked.pdf DRAFT
+
+# E.g. Overlay a logo in the bottom-right corner of pages 1-3
+pdf-helper add-watermark my-pdf.pdf watermarked.pdf --watermark-image logo.png \
+    --position bottom-right --image-scale 0.5 --pages 1-3
+```
+
+See [`examples/recipes/watermark-showcase.yaml`](examples/recipes) for a recipe
+that chains a text watermark and an image watermark in one run.
+
 ### Export text from a PDF
 
 To extract text from a PDF file and export them to text files you can do as follows:
@@ -175,12 +191,15 @@ steps:
 | `split_pdf` | Available | Split at given page boundaries |
 | `pdf_to_image` | Available | Render pages as PNG images |
 | `extract_text` | Available | Extract text content |
-| `watermark` | Planned | Add text watermark (graceful fallback) |
+| `watermark` | Available | Overlay vector text (`text`) or an image (`image`) |
 | `encrypt` | Planned | Password-protect PDF (graceful fallback) |
 | `metadata` | Planned | Set title/author/keywords (graceful fallback) |
 
 Operations marked *Planned* are not yet implemented — the recipe runner
 logs a warning and copies the input file through, so pipelines don't break.
+
+Watermark text is inserted as selectable vector objects; image watermarks are
+raster overlays. Both support `position`, `opacity`, `rotation`, and `pages`.
 
 #### Advanced Example: Multi-step Pipeline
 
