@@ -13,7 +13,7 @@ import pypdfium2.raw as pdfium_c
 from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "bundle",
