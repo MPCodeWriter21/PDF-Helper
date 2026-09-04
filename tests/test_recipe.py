@@ -270,18 +270,71 @@ def test_handle_extract_text(tmp_path: Path) -> None:
     assert (tmp_path / "out.txt").read_text() == "hello"
 
 
-# Handlers: NotImplementedError fallback
+# Handlers: watermark (delegates to implemented core)
 
 
-@patch("pdf_helper.recipe._watermark_pdf", side_effect=NotImplementedError)
-def test_handle_watermark_fallback(mock_func: MagicMock, tmp_path: Path) -> None:
-    src = tmp_path / "in.pdf"
-    src.write_text("pdf data")
+def test_handle_watermark_text_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
-    step = {"input": str(src), "text": "DRAFT", "output": str(tmp_path / "out.pdf")}
+    step = {
+        "input": "in.pdf",
+        "text": "DRAFT",
+        "position": "top-left",
+        "opacity": 0.2,
+        "rotation": 30.0,
+        "font_size": 48,
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._watermark_pdf") as mock:
+        result = _handle_watermark(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        "DRAFT",
+        "top-left",
+        48,
+        0.2,
+        30.0,
+        watermark_image=None,
+        image_scale=1.0,
+        pages=None,
+    )
+    assert result == "out.pdf"
+
+
+def test_handle_watermark_image_pages(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "image": "logo.png",
+        "pages": "1-3",
+        "image_scale": 0.5,
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._watermark_pdf") as mock:
+        _handle_watermark(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        None,
+        "center",
+        36,
+        0.1,
+        45.0,
+        watermark_image="logo.png",
+        image_scale=0.5,
+        pages=[1, 2, 3],
+    )
+
+
+def test_handle_watermark_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    out = tmp_path / "out.pdf"
+    step = {"input": str(test_pdf), "text": "DRAFT", "output": str(out)}
     result = _handle_watermark(ctx, step)
-    assert result == str(tmp_path / "out.pdf")
-    assert (tmp_path / "out.pdf").read_text() == "pdf data"
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    reader.close()
 
 
 @patch("pdf_helper.recipe._encrypt_pdf", side_effect=NotImplementedError)

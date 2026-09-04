@@ -2,13 +2,15 @@
 
 import io
 import os
+import ctypes
 from typing import Optional, Sequence, Collection
 from pathlib import Path
 
 import log21
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 from PIL import Image
-from pypdfium2 import PdfImage, PdfBitmap, PdfDocument
+from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 
 __version__ = "0.4.0"
 
@@ -321,34 +323,213 @@ def split_pdf(
     return len(split_points) - 1
 
 
+def _watermark_set_text(obj: object, text: str) -> None:
+    """Set the text of a raw PDFium text object (UTF-16LE)."""
+    enc = (text + "\x00").encode("utf-16-le")
+    ptr = ctypes.cast(enc, ctypes.POINTER(ctypes.c_ushort))
+    if not pdfium_c.FPDFText_SetText(obj, ptr):
+        raise ValueError(f"Could not set watermark text: {text!r}")
+
+
+def _estimate_text_size(text: str, font_size: int) -> tuple[float, float]:
+    """Roughly estimate vector watermark dimensions in PDF points.
+
+    Only a fallback for placement when the true bounds cannot be measured.
+    """
+    return font_size * 0.6 * max(len(text), 1), float(font_size)
+
+
+def _watermark_text_bounds(raw: object) -> tuple[float, float, float, float] | None:
+    """Measure a page-resident text object; None if bounds are unavailable."""
+    left, bottom, right, top = (ctypes.c_float() for _ in range(4))
+    if not pdfium_c.FPDFPageObj_GetBounds(raw, left, bottom, right, top):
+        return None
+    return left.value, bottom.value, right.value, top.value
+
+
+def _center_pivot_matrix(
+    pivot_x: float,
+    pivot_y: float,
+    rotation: float,
+    target_x: float,
+    target_y: float,
+) -> "pdfium.PdfMatrix":
+    """Rotate about (pivot_x, pivot_y), then move the pivot to the target."""
+    return (
+        pdfium.PdfMatrix()
+        .translate(-pivot_x, -pivot_y)
+        .rotate(rotation)
+        .translate(target_x, target_y)
+    )
+
+
+def _apply_image_opacity(image: Image.Image, opacity: float) -> Image.Image:
+    """Return an RGBA copy of *image* with its alpha scaled by *opacity*."""
+    image = image.convert("RGBA")
+    if opacity >= 1.0:
+        return image
+    alpha_channel = image.split()[3]
+    alpha_channel = alpha_channel.point(lambda v: int(v * opacity))
+    image.putalpha(alpha_channel)
+    return image
+
+
 def watermark_pdf(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     output_file: str | Path,
-    watermark_text: str,
+    watermark_text: str | None = None,
     position: str = "center",
     font_size: int = 36,
-    opacity: float = 0.1,
-    rotation: float = 45.0,
+    opacity: float = 0.2,
+    rotation: float = -45.0,
+    watermark_image: str | Path | io.BytesIO | None = None,
+    image_scale: float = 0.5,
+    pages: Collection[int] | None = None,
 ) -> int:
     """Add a watermark to a PDF file.
 
-    .. note:: This feature is planned for a future release and is not yet implemented.
+    Exactly one of *watermark_text* (selectable vector text) or
+    *watermark_image* (raster image overlay) must be given.
 
     :param input_file: PDF file to add watermark to.
     :param output_file: Path to write watermarked PDF file to.
-    :param watermark_text: Text to use as watermark.
-    :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
-        '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
-        You can also use absolute values like '100 100'.
-        Note: The position is relative to the center of the watermark text.
-    :param font_size: Font size of watermark text.
-    :param opacity: Opacity of watermark text. Between 0.0 and 1.0.
-    :param rotation: Rotation of watermark text in degrees.
-    :return: Number of pages split.
+    :param watermark_text: Text to use as a vector watermark.
+    :param position: Position of watermark. One of 'center' or '50% 50%',
+        'top-left' or '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or
+        '0% 100%', etc. You can also use absolute values like '100 100'.
+        Note: The position is relative to the top-left of the watermark.
+    :param font_size: Font size of a text watermark.
+    :param opacity: Opacity of the watermark. Between 0.0 and 1.0.
+    :param rotation: Rotation of the watermark in degrees.
+    :param watermark_image: Image file to overlay as watermark.
+    :param image_scale: Scale factor applied to the watermark image.
+    :param pages: 1-based pages to watermark. None means all pages.
+    :return: Number of pages watermarked.
     """
-    raise NotImplementedError(
-        "Watermark feature is not yet implemented. It is planned for a future release."
-    )
+    from .utils import parse_position
+
+    has_text = watermark_text is not None and str(watermark_text) != ""
+    has_image = watermark_image is not None and str(watermark_image) != ""
+    if has_text == has_image:
+        raise ValueError("Provide exactly one of watermark_text or watermark_image.")
+    if not 0.0 <= opacity <= 1.0:
+        raise ValueError("Opacity must be between 0.0 and 1.0.")
+    if has_text and font_size <= 0:
+        raise ValueError("Font size must be positive.")
+    if has_image and image_scale <= 0:
+        raise ValueError("Image scale must be positive.")
+    if pages is not None:
+        pages = sorted(set(pages))
+        if pages and pages[0] < 1:
+            raise ValueError("Pages must be >= 1")
+
+    alpha = round(opacity * 255)
+    reader = PdfDocument(input_file)
+    writer = PdfDocument.new()
+    try:
+        if pages is not None and pages and pages[-1] > len(reader):
+            raise ValueError(f"Page {pages[-1]} does not exist in `{input_file}`")
+        writer.import_pages(reader)
+        targets = set(pages) if pages is not None else None
+
+        # Keep wrappers alive until the document is saved.
+        owned: list = []
+
+        if has_text:
+            assert watermark_text is not None
+            for i in range(len(writer)):
+                if targets is not None and (i + 1) not in targets:
+                    continue
+                page = writer.get_page(i)
+                try:
+                    raw = pdfium_c.FPDFPageObj_NewTextObj(
+                        writer, b"Helvetica", float(font_size)
+                    )
+                    if not raw:
+                        raise ValueError("Could not create watermark text object.")
+                    _watermark_set_text(raw, str(watermark_text))
+                    pdfium_c.FPDFPageObj_SetFillColor(raw, 0, 0, 0, alpha)
+                    obj = PdfObject(raw, page=None, pdf=writer)
+                    owned.append(obj)
+                    page.insert_obj(obj)
+                    # Measure the true glyph bounds so 'center' is exact
+                    # instead of relying on a width estimate.
+                    bounds = _watermark_text_bounds(raw)
+                    if bounds is not None:
+                        left, bottom, right, top = bounds
+                        box_w, box_h = right - left, top - bottom
+                        pivot_x, pivot_y = (left + right) / 2, (bottom + top) / 2
+                    else:
+                        box_w, box_h = _estimate_text_size(
+                            str(watermark_text), font_size
+                        )
+                        pivot_x, pivot_y = box_w / 2, box_h / 2
+                    page_w, page_h = page.get_size()
+                    pos_x, pos_y_top = parse_position(
+                        position, page_w, page_h, box_w, box_h
+                    )
+                    # parse_position uses a top-left origin; PDF uses bottom-left.
+                    target_x = pos_x + box_w / 2
+                    target_y = page_h - pos_y_top - box_h / 2
+                    pdfium_c.FPDFPageObj_SetMatrix(
+                        raw,
+                        _center_pivot_matrix(
+                            pivot_x, pivot_y, rotation, target_x, target_y
+                        ),
+                    )
+                    page.gen_content()
+                finally:
+                    page.close()
+        else:
+            assert watermark_image is not None
+            with Image.open(watermark_image) as handle:
+                stamp = _apply_image_opacity(handle, opacity)
+                if image_scale != 1.0:
+                    stamp = stamp.resize(
+                        (
+                            max(int(stamp.width * image_scale), 1),
+                            max(int(stamp.height * image_scale), 1),
+                        )
+                    )
+                bitmap = PdfBitmap.from_pil(stamp)
+            try:
+                box_w, box_h = float(stamp.width), float(stamp.height)
+                for i in range(len(writer)):
+                    if targets is not None and (i + 1) not in targets:
+                        continue
+                    page = writer.get_page(i)
+                    try:
+                        page_w, page_h = page.get_size()
+                        pos_x, pos_y_top = parse_position(
+                            position, page_w, page_h, box_w, box_h
+                        )
+                        # parse_position uses a top-left origin; PDF uses bottom-left.
+                        # Rotate the image about its own center like text watermarks.
+                        matrix = (
+                            pdfium.PdfMatrix()
+                            .scale(box_w, box_h)
+                            .translate(-box_w / 2, -box_h / 2)
+                            .rotate(rotation)
+                            .translate(box_w / 2, box_h / 2)
+                            .translate(pos_x, page_h - pos_y_top - box_h)
+                        )
+                        pdf_image = PdfImage.new(writer)
+                        pdf_image.set_bitmap(bitmap)
+                        pdf_image.set_matrix(matrix)
+                        owned.append(pdf_image)
+                        page.insert_obj(pdf_image)
+                        page.gen_content()
+                    finally:
+                        page.close()
+            finally:
+                bitmap.close()
+
+        writer.save(output_file, version=reader.get_version())
+        count = len(targets) if targets is not None else len(writer)
+    finally:
+        writer.close()
+        reader.close()
+    return count
 
 
 def encrypt_pdf(

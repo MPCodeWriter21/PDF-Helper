@@ -224,19 +224,32 @@ def _handle_extract_text(ctx: Context, step: dict) -> str:
 def _handle_watermark(ctx: Context, step: dict) -> str:
     input_file = ctx.resolve(step["input"])
     output = ctx.resolve(step["output"])
-    text = step.get("text", "")
+    text = step.get("text")
+    image = step.get("image")
+    if image is not None:
+        image = ctx.resolve(image)
     position = step.get("position", "center")
     opacity = step.get("opacity", 0.1)
     rotation = step.get("rotation", 45.0)
     font_size = step.get("font_size", 36)
+    image_scale = step.get("image_scale", 1.0)
+    pages_spec = step.get("pages")
+    pages = parse_pages(pages_spec) if isinstance(pages_spec, str) else pages_spec
 
     ctx.ensure_parent(output)
     log21.info(f"Adding watermark to '{input_file}'...")
-    try:
-        _watermark_pdf(input_file, output, text, position, font_size, opacity, rotation)
-    except NotImplementedError:
-        log21.warning("Watermark is not yet implemented; copying input as-is.")
-        shutil.copy2(input_file, output)
+    _watermark_pdf(
+        input_file,
+        output,
+        text,
+        position,
+        font_size,
+        opacity,
+        rotation,
+        watermark_image=image,
+        image_scale=image_scale,
+        pages=pages,
+    )
     return str(output)
 
 

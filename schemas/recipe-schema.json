@@ -161,7 +161,7 @@
                 "description": "List of 1-based page numbers"
               }
             ],
-            "description": "Pages to operate on (used by pdf_to_image, extract_text)"
+            "description": "Pages to operate on (used by pdf_to_image, extract_text, watermark)"
           },
           "pages_to_remove": {
             "type": "array",
@@ -191,7 +191,17 @@
           },
           "text": {
             "type": "string",
-            "description": "Watermark text content (used by watermark)"
+            "description": "Watermark text content (used by watermark, alternative to image)"
+          },
+          "image": {
+            "type": "string",
+            "description": "Path to an image file overlaid as watermark (used by watermark, alternative to text)"
+          },
+          "image_scale": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Scale factor applied to the watermark image (used by watermark)",
+            "default": 1.0
           },
           "position": {
             "type": "string",

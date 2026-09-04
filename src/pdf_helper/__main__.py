@@ -307,16 +307,22 @@ def split_pdf_entry_point(
 def watermark_pdf_entry_point(
     input_path: Path,
     output_path: Path,
-    watermark_text: str,
+    watermark_text: Optional[str] = None,
     /,
     position: str = 'center',
     font_size: int = 36,
-    opacity: float = 0.1,
-    rotation: float = 45.0,
+    opacity: float = 0.2,
+    rotation: float = -45.0,
+    watermark_image: Optional[Path] = None,
+    image_scale: float = 0.5,
+    pages: Optional[str] = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
     """Add a watermark to a PDF file.
+
+    Provide exactly one of watermark_text (selectable vector text) or
+    watermark_image (an image file overlaid on each page).
 
     :param input_path: Path to PDF file to add watermark to.
     :param output_path: Path to write watermarked PDF file to.
@@ -324,10 +330,14 @@ def watermark_pdf_entry_point(
     :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
-        Note: The position is relative to the center of the watermark text.
+        Note: The position is relative to the top-left of the watermark.
     :param font_size: Font size of watermark text.
-    :param opacity: Opacity of watermark text. Between 0.0 and 1.0.
-    :param rotation: Rotation of watermark text in degrees.
+    :param opacity: Opacity of watermark. Between 0.0 and 1.0.
+    :param rotation: Rotation of watermark in degrees.
+    :param watermark_image: Image file to overlay as watermark.
+    :param image_scale: Scale factor applied to the watermark image.
+    :param pages: Comma-separated list of 1-based pages to watermark.
+        Example: '1-5,7,9-11'. All pages when omitted.
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -343,19 +353,25 @@ def watermark_pdf_entry_point(
     if verbose:
         log21.basic_config(level=log21.INFO)
 
+    pages_ = None
+    if pages:
+        try:
+            pages_ = parse_pages(pages)
+        except ValueError:
+            log21.critical(f'Invalid pages string: `{pages}`')
+            sys.exit(1)
+
     log21.info(f'Adding watermark to `{input_path}`...')
     try:
         number_of_pages = watermark_pdf(
             input_path, output_path, watermark_text, position, font_size, opacity,
-            rotation
+            rotation, watermark_image=watermark_image, image_scale=image_scale,
+            pages=pages_
         )
         log21.info(
             f'Added watermark to {number_of_pages} page' +
             ('s' if number_of_pages > 1 else '') + '!'
         )
-    except NotImplementedError as e:
-        log21.critical(str(e))
-        sys.exit(1)
     except PermissionError:
         log21.critical(
             f'Cannot write to output file `{output_path}`.\n'
