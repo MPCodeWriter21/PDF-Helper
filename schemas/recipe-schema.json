@@ -225,6 +225,10 @@
             "description": "Watermark font size (used by watermark)",
             "default": 36
           },
+          "font": {
+            "type": "string",
+            "description": "Watermark font: path to a .ttf/.otf file or an installed font name like 'Arial' (used by watermark)"
+          },
           "password": {
             "oneOf": [
               { "type": "string" },

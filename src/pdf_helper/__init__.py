@@ -2,9 +2,10 @@
 
 import io
 import os
+import sys
 import ctypes
-from typing import Optional, Sequence, Collection
 from pathlib import Path
+from collections.abc import Sequence, Collection
 
 import log21
 import pypdfium2 as pdfium
@@ -16,15 +17,16 @@ __version__ = "0.4.0"
 
 __all__ = [
     "bundle",
-    "merge_pdfs",
-    "remove_pages",
-    "pdf_to_image",
+    "encrypt_pdf",
     "extract_text",
     "image_to_pdf",
+    "list_fonts",
+    "merge_pdfs",
+    "pdf_to_image",
+    "remove_pages",
+    "set_metadata",
     "split_pdf",
     "watermark_pdf",
-    "encrypt_pdf",
-    "set_metadata",
 ]
 
 
@@ -153,7 +155,7 @@ def remove_pages(
     """
     writer = PdfDocument.new()
     reader = PdfDocument(input_file)
-    pages_to_remove = tuple((i - 1 for i in pages_to_remove))
+    pages_to_remove = tuple(i - 1 for i in pages_to_remove)
     pages_to_add = [i for i in range(len(reader)) if i not in pages_to_remove]
     writer.import_pages(reader, pages_to_add)
     writer.save(output_stream, version=reader.get_version())
@@ -166,7 +168,7 @@ def remove_pages(
 def pdf_to_image(
     input_file: str | Path,
     output_directory: str | Path,
-    pages_to_convert: Optional[Collection[int]] = None,
+    pages_to_convert: Collection[int] | None = None,
     scale: int = 2,
 ) -> int:
     """Convert a PDF file to a series of images.
@@ -207,7 +209,7 @@ def pdf_to_image(
 
 def extract_text(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
-    pages_to_extract_from: Optional[Collection[int]] = None,
+    pages_to_extract_from: Collection[int] | None = None,
     max_number_of_characters: int = -1,
     reverse_lines: bool = False,
 ) -> str:
@@ -271,7 +273,7 @@ def extract_text(
 def split_pdf(
     input_file: str | Path,
     output_directory: str | Path,
-    split_points: Optional[Collection[int]] = None,
+    split_points: Collection[int] | None = None,
 ) -> int:
     """Split a PDF file into multiple files.
 
@@ -339,6 +341,174 @@ def _estimate_text_size(text: str, font_size: int) -> tuple[float, float]:
     return font_size * 0.6 * max(len(text), 1), float(font_size)
 
 
+def _installed_font_dirs() -> list[Path]:
+    """System font directories searched for lookup by font name."""
+    dirs = []
+    if sys.platform == "win32":
+        windir = os.environ.get("WINDIR", r"C:\Windows")
+        dirs.append(Path(windir) / "Fonts")
+    elif sys.platform == "darwin":
+        dirs.extend(
+            [
+                Path("/System/Library/Fonts"),
+                Path("/Library/Fonts"),
+                Path.home() / "Library/Fonts",
+            ]
+        )
+    else:
+        dirs.extend(
+            [
+                Path("/usr/share/fonts"),
+                Path("/usr/local/share/fonts"),
+                Path.home() / ".fonts",
+                Path.home() / ".local/share/fonts",
+            ]
+        )
+    return [d for d in dirs if d.is_dir()]
+
+
+def _windows_font_name_map() -> dict[str, str]:
+    """Map Windows font display names (e.g. 'Arial') to files ('arial.ttf')."""
+    names: dict[str, str] = {}
+    if sys.platform != "win32":
+        return names
+    try:
+        import winreg
+
+        key = winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        )
+        try:
+            i = 0
+            while True:
+                try:
+                    value_name, filename, _ = winreg.EnumValue(key, i)
+                except OSError:
+                    break
+                display = value_name.split(" (")[0].strip().lower()
+                names[display] = filename
+                i += 1
+        finally:
+            winreg.CloseKey(key)
+    except OSError:
+        pass
+    return names
+
+
+def _resolve_font_file(font: str | Path) -> Path:
+    """Resolve a font file path or an installed font name to a TTF/OTF file.
+
+    :param font: Path to a .ttf/.otf file, or an installed font name like 'Arial'
+        (matched case-insensitively against system fonts).
+    :raises ValueError: If the font cannot be found or has an unsupported format.
+    """
+    candidate = Path(os.fspath(font))
+    if candidate.is_file():
+        path = candidate
+    else:
+        wanted = str(font).strip().lower()
+        filename = wanted if wanted.endswith((".ttf", ".otf")) else None
+        found: Path | None = None
+        for directory in _installed_font_dirs():
+            if filename is not None:
+                direct = directory / filename
+                if direct.is_file():
+                    found = direct
+                    break
+            stem = wanted.replace(" ", "").replace("-", "")
+            for suffix in (".ttf", ".otf"):
+                for variant in (wanted + suffix, stem + suffix):
+                    direct = directory / variant
+                    if direct.is_file():
+                        found = direct
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                break
+            for suffix in (".ttf", ".otf"):
+                for probe in directory.rglob(f"*{suffix}"):
+                    if probe.stem.lower().replace(" ", "").replace("-", "") == stem:
+                        found = probe
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                break
+        if found is None and sys.platform == "win32":
+            mapped = _windows_font_name_map().get(wanted)
+            if mapped is not None:
+                windir = os.environ.get("WINDIR", r"C:\Windows")
+                direct = Path(mapped)
+                if not direct.is_absolute():
+                    direct = Path(windir) / "Fonts" / mapped
+                if direct.is_file():
+                    found = direct
+        if found is None:
+            searched = ", ".join(str(d) for d in _installed_font_dirs())
+            raise ValueError(
+                f"Font {str(font)!r} not found. Give a path to a .ttf/.otf "
+                f"file or an installed font name (searched: {searched or 'none'})."
+            )
+        path = found
+    if path.suffix.lower() not in (".ttf", ".otf"):
+        raise ValueError(
+            f"Unsupported font format {path.suffix!r} for {path}: "
+            "only .ttf/.otf files are supported."
+        )
+    return path
+
+
+def _load_custom_font(writer: PdfDocument, font_path: Path) -> tuple[object, object]:
+    """Load a TTF/OTF file into *writer*; return (font handle, buffer keeper).
+
+    The buffer keeper must stay alive until the document is saved.
+    """
+    font_bytes = font_path.read_bytes()
+    buffer = (ctypes.c_ubyte * len(font_bytes)).from_buffer_copy(font_bytes)
+    handle = pdfium_c.FPDFText_LoadFont(
+        writer, buffer, len(font_bytes), pdfium_c.FPDF_FONT_TRUETYPE, 1
+    )
+    if not handle:
+        raise ValueError(f"Could not load font file {font_path}.")
+    return handle, (buffer, font_bytes)
+
+
+def list_fonts(query: str | None = None) -> list[tuple[str, str]]:
+    """List installed fonts usable with the watermark `font` option.
+
+    :param query: Optional case-insensitive filter matched against the font name and
+        file name. None lists every installed font.
+    :return: Sorted list of (display name, file path) pairs.
+    """
+    found: dict[str, str] = {}
+    for directory in _installed_font_dirs():
+        for suffix in (".ttf", ".otf"):
+            for path in sorted(directory.rglob(f"*{suffix}")):
+                found.setdefault(str(path.resolve()), path.stem)
+    if sys.platform == "win32":
+        windir = os.environ.get("WINDIR", r"C:\Windows")
+        for display, filename in _windows_font_name_map().items():
+            candidate = Path(filename)
+            if not candidate.is_absolute():
+                candidate = Path(windir) / "Fonts" / filename
+            if candidate.is_file():
+                # Registry display names ("Arial") read nicer than stems.
+                found[str(candidate.resolve())] = display
+    if query is not None:
+        needle = query.strip().lower()
+        found = {
+            path: name
+            for path, name in found.items()
+            if needle in name.lower() or needle in Path(path).name.lower()
+        }
+    return sorted(
+        ((name, path) for path, name in found.items()),
+        key=lambda item: item[0].lower(),
+    )
+
+
 def _watermark_text_bounds(raw: object) -> tuple[float, float, float, float] | None:
     """Measure a page-resident text object; None if bounds are unavailable."""
     left, bottom, right, top = (ctypes.c_float() for _ in range(4))
@@ -385,6 +555,7 @@ def watermark_pdf(
     watermark_image: str | Path | io.BytesIO | None = None,
     image_scale: float = 0.5,
     pages: Collection[int] | None = None,
+    font: str | Path | None = None,
 ) -> int:
     """Add a watermark to a PDF file.
 
@@ -404,6 +575,8 @@ def watermark_pdf(
     :param watermark_image: Image file to overlay as watermark.
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: 1-based pages to watermark. None means all pages.
+    :param font: Font for a text watermark: path to a .ttf/.otf file or an
+        installed font name like 'Arial'. None uses built-in Helvetica.
     :return: Number of pages watermarked.
     """
     from .utils import parse_position
@@ -437,14 +610,25 @@ def watermark_pdf(
 
         if has_text:
             assert watermark_text is not None
+            custom_font = None
+            if font is not None:
+                custom_font, font_keeper = _load_custom_font(
+                    writer, _resolve_font_file(font)
+                )
+                owned.append(font_keeper)
             for i in range(len(writer)):
                 if targets is not None and (i + 1) not in targets:
                     continue
                 page = writer.get_page(i)
                 try:
-                    raw = pdfium_c.FPDFPageObj_NewTextObj(
-                        writer, b"Helvetica", float(font_size)
-                    )
+                    if custom_font is not None:
+                        raw = pdfium_c.FPDFPageObj_CreateTextObj(
+                            writer, custom_font, float(font_size)
+                        )
+                    else:
+                        raw = pdfium_c.FPDFPageObj_NewTextObj(
+                            writer, b"Helvetica", float(font_size)
+                        )
                     if not raw:
                         raise ValueError("Could not create watermark text object.")
                     _watermark_set_text(raw, str(watermark_text))

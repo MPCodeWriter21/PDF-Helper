@@ -131,6 +131,17 @@ pdf-helper add-watermark my-pdf.pdf watermarked.pdf DRAFT
 # E.g. Overlay a logo in the bottom-right corner of pages 1-3
 pdf-helper add-watermark my-pdf.pdf watermarked.pdf --watermark-image logo.png \
     --position bottom-right --image-scale 0.5 --pages 1-3
+
+# E.g. Stamp text with a custom font (file path or installed name like Arial)
+pdf-helper add-watermark my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
+```
+
+Not sure which fonts are available? Query them (`name` or `path` both work
+with `--font`):
+
+```bash
+pdf-helper list-fonts
+pdf-helper list-fonts arial
 ```
 
 See [`examples/recipes/watermark-showcase.yaml`](examples/recipes) for a recipe

@@ -5,13 +5,15 @@
 import os
 import sys
 import importlib.util
-from typing import Optional, Sequence
+from typing import Optional
 from pathlib import Path
+from collections.abc import Sequence
 
 import log21
 from log21.colors import RED, GREEN, RESET
 
-from . import bundle, split_pdf, extract_text, pdf_to_image, remove_pages, watermark_pdf
+from . import (bundle, split_pdf, list_fonts, extract_text, pdf_to_image, remove_pages,
+               watermark_pdf)
 from .utils import parse_pages
 from .recipe import RecipeError, run_recipe
 from .templates import get_template, list_templates
@@ -316,6 +318,7 @@ def watermark_pdf_entry_point(
     watermark_image: Optional[Path] = None,
     image_scale: float = 0.5,
     pages: Optional[str] = None,
+    font: Optional[str] = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -338,6 +341,8 @@ def watermark_pdf_entry_point(
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: Comma-separated list of 1-based pages to watermark.
         Example: '1-5,7,9-11'. All pages when omitted.
+    :param font: Font for a text watermark: path to a .ttf/.otf file or an
+        installed font name like 'Arial'. Built-in Helvetica when omitted.
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -366,7 +371,7 @@ def watermark_pdf_entry_point(
         number_of_pages = watermark_pdf(
             input_path, output_path, watermark_text, position, font_size, opacity,
             rotation, watermark_image=watermark_image, image_scale=image_scale,
-            pages=pages_
+            pages=pages_, font=font
         )
         log21.info(
             f'Added watermark to {number_of_pages} page' +
@@ -382,6 +387,33 @@ def watermark_pdf_entry_point(
     except ValueError as e:
         log21.critical(str(e))
         sys.exit(1)
+
+
+def list_fonts_entry_point(
+    query: Optional[str] = None,
+    /,
+    verbose: bool = False
+) -> None:
+    """List installed fonts usable with the watermark --font option.
+
+    :param query: Optional case-insensitive filter matched against the font name and
+        file name.
+    :param verbose: Print verbose output.
+    """
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    fonts = list_fonts(query)
+    if not fonts:
+        print('No installed fonts found.')
+        if query:
+            print(f'Nothing matched query `{query}`.')
+        return
+    log21.info('Installed fonts:\n')
+    for name, path in fonts:
+        print(f'  {name}')
+        print(f'    {path}')
+    log21.info(f'\n{len(fonts)} font(s). Use the name or path with --font.')
 
 
 def run_recipe_entry_point(
@@ -475,6 +507,7 @@ def main() -> None:
                 'remove-pages': remove_pages_entry_point,
                 'to-image': pdf_to_image_entry_point,
                 'add-watermark': watermark_pdf_entry_point,
+                'list-fonts': list_fonts_entry_point,
                 'extract-text': extract_text_entry_point,
                 'split': split_pdf_entry_point,
                 'run-recipe': run_recipe_entry_point,

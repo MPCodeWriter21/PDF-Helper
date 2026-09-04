@@ -297,6 +297,7 @@ def test_handle_watermark_text_delegates(tmp_path: Path) -> None:
         watermark_image=None,
         image_scale=1.0,
         pages=None,
+        font=None,
     )
     assert result == "out.pdf"
 
@@ -323,6 +324,7 @@ def test_handle_watermark_image_pages(tmp_path: Path) -> None:
         watermark_image="logo.png",
         image_scale=0.5,
         pages=[1, 2, 3],
+        font=None,
     )
 
 
@@ -335,6 +337,31 @@ def test_handle_watermark_integration(test_pdf: Path, tmp_path: Path) -> None:
     reader = PdfDocument(str(out))
     assert len(reader) == 5
     reader.close()
+
+
+def test_handle_watermark_font_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "text": "DRAFT",
+        "font": "Arial",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._watermark_pdf") as mock:
+        _handle_watermark(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        "DRAFT",
+        "center",
+        36,
+        0.1,
+        45.0,
+        watermark_image=None,
+        image_scale=1.0,
+        pages=None,
+        font="Arial",
+    )
 
 
 @patch("pdf_helper.recipe._encrypt_pdf", side_effect=NotImplementedError)

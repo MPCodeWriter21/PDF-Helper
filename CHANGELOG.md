@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an image watermark
 - `parse_position()` fix: single tokens (`center`), hyphenated pairs
   (`bottom-right`), percent-range validation
+- Watermark `font` option: `.ttf`/`.otf` file path or installed font name
+  (e.g. `Arial`, resolved via system font directories and the Windows font
+  registry); available in `watermark_pdf()`, the recipe `watermark` step,
+  and `add-watermark --font`
+- New CLI subcommand: `pdf-helper list-fonts [query]` to search installed
+  fonts usable with `--font`
 
 ### Changed
 

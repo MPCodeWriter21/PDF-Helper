@@ -236,6 +236,10 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
     pages_spec = step.get("pages")
     pages = parse_pages(pages_spec) if isinstance(pages_spec, str) else pages_spec
 
+    font = step.get("font")
+    if font is not None:
+        font = ctx.resolve(font)
+
     ctx.ensure_parent(output)
     log21.info(f"Adding watermark to '{input_file}'...")
     _watermark_pdf(
@@ -249,6 +253,7 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
         watermark_image=image,
         image_scale=image_scale,
         pages=pages,
+        font=font,
     )
     return str(output)
 

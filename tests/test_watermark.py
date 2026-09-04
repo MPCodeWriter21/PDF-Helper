@@ -120,3 +120,90 @@ def test_parse_position_single_and_pair() -> None:
         parse_position("nowhere", 100, 100, 20, 20)
     with pytest.raises(ValueError, match="out of range"):
         parse_position("150% 50%", 100, 100, 20, 20)
+
+
+def _system_font() -> Path:
+    from pdf_helper import _installed_font_dirs
+
+    for directory in _installed_font_dirs():
+        for suffix in (".ttf", ".otf"):
+            found = sorted(directory.rglob(f"*{suffix}"))
+            if found:
+                return found[0]
+    pytest.skip("no system font available")
+
+
+def test_watermark_custom_font_file(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(
+        test_pdf, out, "Custom Type", font=_system_font(), opacity=1.0, rotation=0
+    )
+    assert count == 5
+    texts = _texts(out)
+    assert all("Custom Type" in t for t in texts)
+
+
+def test_watermark_installed_font_name(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    import pdf_helper
+
+    font_file = _system_font()
+    fake_dir = tmp_path / "fonts"
+    fake_dir.mkdir()
+    shutil.copy(font_file, fake_dir / "Testface.ttf")
+    monkeypatch.setattr(pdf_helper, "_installed_font_dirs", lambda: [fake_dir])
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(
+        test_pdf, out, "Named Face", font="Testface", opacity=1.0, rotation=0
+    )
+    assert count == 5
+    assert "Named Face" in _texts(out)[0]
+
+
+def test_watermark_unknown_font(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "wm.pdf"
+    with pytest.raises(ValueError, match="not found"):
+        watermark_pdf(test_pdf, out, "X", font="No Such Font XYZ")
+
+
+def test_watermark_unsupported_font_format(test_pdf: Path, tmp_path: Path) -> None:
+    fake = tmp_path / "font.png"
+    fake.write_bytes(b"not a font")
+    out = tmp_path / "wm.pdf"
+    with pytest.raises(ValueError, match="Unsupported font format"):
+        watermark_pdf(test_pdf, out, "X", font=fake)
+
+
+def _fake_font_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    import pdf_helper
+
+    fake_dir = tmp_path / "fonts"
+    (fake_dir / "nested").mkdir(parents=True)
+    (fake_dir / "Testface.ttf").write_bytes(b"fake font")
+    (fake_dir / "nested" / "Other.otf").write_bytes(b"fake font")
+    (fake_dir / "notes.txt").write_text("not a font")
+    monkeypatch.setattr(pdf_helper, "_installed_font_dirs", lambda: [fake_dir])
+    monkeypatch.setattr(pdf_helper, "_windows_font_name_map", dict)
+    return fake_dir
+
+
+def test_list_fonts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdf_helper import list_fonts
+
+    fake_dir = _fake_font_dir(tmp_path, monkeypatch)
+    assert list_fonts() == [
+        ("Other", str(fake_dir / "nested" / "Other.otf")),
+        ("Testface", str(fake_dir / "Testface.ttf")),
+    ]
+
+
+def test_list_fonts_query(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdf_helper import list_fonts
+
+    _fake_font_dir(tmp_path, monkeypatch)
+    assert [name for name, _ in list_fonts("test")] == ["Testface"]
+    assert [name for name, _ in list_fonts("OTHER")] == ["Other"]
+    assert list_fonts("no such font") == []
