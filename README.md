@@ -23,8 +23,8 @@ Features
 + [ ] Extract links from a PDF
 + [ ] Set PDF metadata (title, author, etc.)
 
-If you want any other feature to be added, feel free to open an [issue](https://github.com/MPCodeWriter21/PDF-Helper/issues)
-or fork the repo and make a [pull request](https://github.com/MPCodeWriter21/PDF-Helper/pulls)
+If you want any other feature to be added, feel free to open an [issue](https://gitlab.com/CodeWriter21/pdf-helper/-/issues)
+or fork the repo and make a [merge request](https://gitlab.com/CodeWriter21/pdf-helper/-/merge_requests)
 after adding your contribution.
 
 Usage
@@ -56,8 +56,8 @@ uvx pdf-helper <command> [options]
 You can also clone the repository and use `uv run`:
 
 ```bash
-git clone https://github.com/MPCodeWriter21/PDF-Helper.git
-cd PDF-Helper
+git clone https://gitlab.com/CodeWriter21/pdf-helper.git
+cd pdf-helper
 uv run pdf-helper <command> [options]
 ```
 
@@ -185,7 +185,7 @@ logs a warning and copies the input file through, so pipelines don't break.
 #### Advanced Example: Multi-step Pipeline
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Split, Convert, and Extract Pipeline"
 version: "1.0"
 
@@ -246,9 +246,9 @@ See [`examples/recipes/`](examples/recipes) for more example recipe files.
 About
 -----
 
-Author: [CodeWriter21](https://github.com/MPCodeWriter21)
+Author: [CodeWriter21](https://gitlab.com/CodeWriter21)
 
-GitHub: [MPCodeWriter21/PDF-Helper](https://github.com/MPCodeWriter21/PDF-Helper)
+GitLab: [CodeWriter21/pdf-helper](https://gitlab.com/CodeWriter21/pdf-helper)
 
 Donations
 ---------
@@ -256,7 +256,7 @@ Donations
 Your donations are very welcome: [nowpayments.io](https://nowpayments.io/donation/MehradP21)
 
 You can also consider donating a
-[Star](https://github.com/MPCodeWriter21/PDF-Helper) to the repo.
+[Star](https://gitlab.com/CodeWriter21/pdf-helper) to the repo.
 
 License
 -------

@@ -1,7 +1,7 @@
 # PDF-Helper
 
 REMOVE_PAGES_TEMPLATE = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Remove Specific Pages"
 description: "Removes a set of pages (1-based) from a PDF and writes the result."
 version: "1.0"
@@ -15,7 +15,7 @@ steps:
 """
 
 BUNDLE_TEMPLATE = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Bundle with Page Selection"
 description: >
   Bundles specific pages from multiple PDFs together with images into a
@@ -38,7 +38,7 @@ steps:
 """
 
 SPLIT_AND_EXTRACT_TEMPLATE = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Split, Convert, and Extract Pipeline"
 description: >
   Splits a PDF at given points, converts the second chunk to PNG images,
@@ -74,7 +74,7 @@ steps:
 """
 
 EXTRACT_TEXT_TEMPLATE = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Extract Text"
 description: >
   Extracts text from selected pages of a PDF and saves it to a text file.
@@ -90,7 +90,7 @@ steps:
 """
 
 CONVERT_TO_IMAGES_TEMPLATE = """\
-# yaml-language-server: $schema=https://raw.githubusercontent.com/MPCodeWriter21/PDF-Helper/master/schemas/recipe-schema.json
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
 name: "Convert to Images"
 description: >
   Converts selected pages from a PDF to high-resolution PNG images.
