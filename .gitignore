@@ -148,3 +148,4 @@ cython_debug/
 *.png
 *.jpg
 *.txt
+/tmp
