@@ -5,13 +5,14 @@ REMOVE_PAGES_TEMPLATE = """\
 name: "Remove Specific Pages"
 description: "Removes a set of pages (1-based) from a PDF and writes the result."
 version: "1.0"
+parameters: [input, output]
 
 steps:
   - id: clean
     operation: remove_pages
-    input: document.pdf
+    input: "{input}"
     pages_to_remove: [2, 4, 6]
-    output: cleaned.pdf
+    output: "{output}"
 """
 
 BUNDLE_TEMPLATE = """\
@@ -21,6 +22,7 @@ description: >
   Bundles specific pages from multiple PDFs together with images into a
   single PDF. Page selection per file is not available through the CLI.
 version: "1.0"
+parameters: [output]
 
 steps:
   - id: assemble
@@ -34,7 +36,7 @@ steps:
         pages: "1:5,8,10:12"
       - path: appendix.pdf
         pages: [1, 3, 5]
-    output: compiled.pdf
+    output: "{output}"
 """
 
 SPLIT_AND_EXTRACT_TEMPLATE = """\
@@ -44,11 +46,12 @@ description: >
   Splits a PDF at given points, converts the second chunk to PNG images,
   and extracts text from the first chunk -- all in one recipe run.
 version: "1.0"
+parameters: [input]
 
 steps:
   - id: split
     operation: split_pdf
-    input: report.pdf
+    input: "{input}"
     split_points: [5, 10]
     output_dir: .
     output_prefix: "report_part_"
@@ -79,14 +82,15 @@ name: "Extract Text"
 description: >
   Extracts text from selected pages of a PDF and saves it to a text file.
 version: "1.0"
+parameters: [input, output]
 
 steps:
-  - id: extract
+    - id: extract
     operation: extract_text
-    input: document.pdf
+    input: "{input}"
     pages: "1:5,8"
     max_characters: -1
-    output: extracted-text.txt
+    output: "{output}"
 """
 
 CONVERT_TO_IMAGES_TEMPLATE = """\
@@ -95,14 +99,15 @@ name: "Convert to Images"
 description: >
   Converts selected pages from a PDF to high-resolution PNG images.
 version: "1.0"
+parameters: [input, output]
 
 steps:
-  - id: render
+    - id: render
     operation: pdf_to_image
-    input: document.pdf
+    input: "{input}"
     pages: "1:10"
     scale: 3
-    output: ./images
+    output: "{output}"
 """
 
 TEMPLATES: dict[str, dict[str, str]] = {

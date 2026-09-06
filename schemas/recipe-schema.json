@@ -20,6 +20,21 @@
       "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
       "description": "Recipe format version"
     },
+    "parameters": {
+      "type": "array",
+      "description": "Names of {placeholders} the recipe expects via --input/--output/--defines; entries may be names (required) or single 'name: default' mappings",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": { "type": ["string", "integer", "number", "boolean"] }
+          }
+        ]
+      }
+    },
     "inputs": {
       "type": "object",
       "description": "Named inputs that can be referenced in steps via { input: name }",

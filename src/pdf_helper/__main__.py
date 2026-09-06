@@ -4,6 +4,7 @@
 
 import os
 import sys
+import tempfile
 import importlib.util
 from pathlib import Path
 from collections.abc import Sequence
@@ -21,7 +22,7 @@ from . import (
     watermark_pdf,
 )
 from .utils import parse_pages
-from .recipe import RecipeError, run_recipe
+from .recipe import RecipeError, run_recipe, get_custom_recipe, list_custom_recipes
 from .templates import get_template, list_templates
 
 # yapf: ensable
@@ -84,7 +85,7 @@ def remove_pages_entry_point(
     :param input_path: Path to PDF file to remove pages from.
     :param output_path: Path to write PDF file to.
     :param pages_to_remove: Comma-separated list of pages to remove.
-        Example: '1:5,7,9:11'
+        Example: '1:5,7,9:11' (negative numbers count back from the last page)
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -144,7 +145,7 @@ def pdf_to_image_entry_point(
     :param input_path: Path to PDF file to convert.
     :param output_directory: Path to directory to write images to.
     :param pages_to_convert: Comma-separated list of pages to convert.
-        Example: '1:5,7,9:11'
+        Example: '1:5,7,9:11' (negative numbers count back from the last page)
     :param scale: Scale of each image.
     :param force: Force overwrite of output directory.
     :param verbose: Print verbose output.
@@ -207,6 +208,7 @@ def extract_text_entry_point(
     :param output_path: Path to write extracted text to. (Writes to stdout if not
         provided)
     :param pages_to_extract_from: Pages to extract text from. Example: '1:5,7,9:11'
+        (negative numbers count back from the last page)
     :param max_number_of_characters: Maximum number of characters to extract in total.
     :param characters_to_split: Create a new file if the number of characters in the
         extracted text exceeds this value.
@@ -346,7 +348,7 @@ def watermark_pdf_entry_point(
     :param watermark_image: Image file to overlay as watermark.
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: Comma-separated list of 1-based pages to watermark.
-        Example: '1:5,7,9:11'. All pages when omitted.
+        Example: '1:5,7,9:11' (negative numbers count back from the last page). All pages when omitted.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Arial'. Built-in Helvetica when omitted.
     :param force: Force overwrite of output file.
@@ -423,34 +425,96 @@ def list_fonts_entry_point(
 
 
 def run_recipe_entry_point(
-    recipe_path: Path,
+    recipe_path: Path | None = None,
     /,
+    builtin: str | None = None,
+    custom: str | None = None,
+    input: Path | None = None,
+    output: Path | None = None,
+    defines: list[str] | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
-    """Run a PDF recipe file.
+    """Run a PDF recipe file, a built-in recipe, or a custom recipe.
 
     :param recipe_path: Path to a YAML recipe file.
+    :param builtin: Name of a built-in recipe template (see generate-recipe).
+    :param custom: Name of a custom recipe from the custom recipes directory
+        (~/.local/pdf-helper/recipes, see PDF_HELPER_RECIPES_DIR).
+    :param input: Main input file, bound to the {input} placeholder.
+    :param output: Main output file, bound to the {output} placeholder.
+    :param defines: Extra key=value bindings for {placeholders} in the recipe. Repeat
+        the flag for multiple bindings.
     :param force: Force overwrite of output files.
     :param verbose: Print verbose output.
     """
-    if not recipe_path.exists():
-        log21.critical(f'Recipe file `{recipe_path}` does not exist.')
-        sys.exit(1)
     if verbose:
         log21.basic_config(level=log21.INFO)
+
+    bindings: dict[str, str] = {}
+    if input is not None:
+        bindings['input'] = str(input)
+    if output is not None:
+        bindings['output'] = str(output)
+    for define in defines or []:
+        if '=' not in define:
+            log21.critical(
+                f'Invalid --defines value `{define}`: expected KEY=VALUE.'
+            )
+            sys.exit(1)
+        key, _, value = define.partition('=')
+        key = key.strip()
+        if not key:
+            log21.critical(
+                f'Invalid --defines value `{define}`: expected KEY=VALUE.'
+            )
+            sys.exit(1)
+        bindings[key] = value
 
     if force:
         os.environ['PDF_HELPER_RECIPE_FORCE'] = '1'
 
+    temp_recipe = None
     try:
-        run_recipe(recipe_path)
+        if builtin is not None:
+            try:
+                yaml_content = get_template(builtin)
+            except KeyError:
+                log21.critical(f'Unknown built-in recipe: `{builtin}`')
+                print('\nAvailable built-in recipes:')
+                for name, desc in list_templates():
+                    print(f'  {name}  - {desc}')
+                sys.exit(1)
+            with tempfile.NamedTemporaryFile(
+                mode='w', suffix='.yaml', delete=False, encoding='utf-8'
+            ) as temp_file:
+                temp_file.write(yaml_content)
+                temp_recipe = temp_file.name
+            run_recipe(temp_recipe, bindings)
+        elif custom is not None:
+            try:
+                custom_path = get_custom_recipe(custom)
+            except RecipeError as e:
+                log21.critical(str(e))
+                sys.exit(1)
+            run_recipe(custom_path, bindings)
+        else:
+            if recipe_path is None:
+                log21.critical('Provide a recipe file, --builtin <name>, or --custom <name>.')
+                sys.exit(1)
+            if not recipe_path.exists():
+                log21.critical(f'Recipe file `{recipe_path}` does not exist.')
+                sys.exit(1)
+            run_recipe(recipe_path, bindings)
     except RecipeError as e:
         log21.critical(str(e))
         sys.exit(1)
     except Exception as e:  # noqa: BLE001 -- report any recipe failure, then exit
         log21.critical(f'Unexpected error: {e.__class__.__name__}: {e}')
         sys.exit(1)
+    finally:
+        if temp_recipe is not None:
+            Path(temp_recipe).unlink(missing_ok=True)
 
 
 def generate_recipe_entry_point(
@@ -478,6 +542,12 @@ def generate_recipe_entry_point(
         for name, desc in templates:
             print(f'  {name}')
             print(f'    {desc}')
+        customs = list_custom_recipes()
+        if customs:
+            print('\nCustom recipes:')
+            for name, path in customs:
+                print(f'  {name}')
+                print(f'    {path}')
         log21.info('\nUsage: pdf-helper generate-recipe <template_name> [output_path]')
         return
 
@@ -518,6 +588,14 @@ def main() -> None:
                 'split': split_pdf_entry_point,
                 'run-recipe': run_recipe_entry_point,
                 'generate-recipe': generate_recipe_entry_point
+            },
+            mutually_exclusive={
+                'run-recipe': [
+                    {
+                        'names': ['recipe_path', 'builtin', 'custom'],
+                        'required': True,
+                    }
+                ]
             }
         )
     except KeyboardInterrupt:

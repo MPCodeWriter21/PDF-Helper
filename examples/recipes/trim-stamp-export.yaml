@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
+name: "Trim, Stamp, and Export"
+description: >
+  A reusable recipe: drops the first and last pages of any input PDF, stamps
+  a centered label across every remaining page, and exports the pages as PNG
+  images into a directory named after the input file. Run it with:
+  pdf-helper run-recipe trim-stamp-export.yaml --input document.pdf
+  which writes ./document-stamped-pages/. Override the output, label, or
+  pages, e.g.: --output ./out --defines label=DRAFT --defines pages=1,-1
+version: "1.0"
+parameters:
+  - input
+  - output: "{input.stem}-stamped-pages"
+  - label: PDF-Helper
+  - pages: "1,-1"
+
+settings:
+  temp_dir: "./.recipe-tmp"
+  cleanup_temp: true
+
+steps:
+  - id: trim
+    operation: remove_pages
+    input: "{input}"
+    pages_to_remove: "{pages}"
+    output: "{temp_dir}/trimmed.pdf"
+
+  - id: stamp
+    operation: watermark
+    input:
+      step: trim
+    text: "{label}"
+    position: center
+    opacity: 0.15
+    rotation: 45.0
+    output: "{temp_dir}/stamped.pdf"
+
+  - id: export
+    operation: pdf_to_image
+    input:
+      step: stamp
+    scale: 2
+    output: "{output}"

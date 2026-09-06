@@ -1,6 +1,7 @@
 # yapf: disable
 
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -28,6 +29,79 @@ class RecipeError(Exception):
     pass
 
 
+def custom_recipes_dir() -> Path:
+    """Directory holding user-level custom recipes.
+
+    Overridable with the PDF_HELPER_RECIPES_DIR environment variable.
+    """
+    override = os.environ.get("PDF_HELPER_RECIPES_DIR")
+    if override:
+        return Path(override)
+    return Path.home() / ".local" / "pdf-helper" / "recipes"
+
+
+def list_custom_recipes() -> list[tuple[str, Path]]:
+    """List (name, path) pairs of custom recipes in `custom_recipes_dir()`."""
+    directory = custom_recipes_dir()
+    if not directory.is_dir():
+        return []
+    found: dict[str, Path] = {}
+    for suffix in (".yaml", ".yml"):
+        for path in sorted(directory.glob(f"*{suffix}")):
+            found.setdefault(path.stem, path)
+    return sorted(found.items())
+
+
+def get_custom_recipe(name: str) -> Path:
+    """Resolve a custom recipe name to its file in `custom_recipes_dir()`.
+
+    :raises RecipeError: If no custom recipe with that name exists.
+    """
+    stem = name.strip()
+    for suffix in (".yaml", ".yml"):
+        if stem.lower().endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    for recipe_name, path in list_custom_recipes():
+        if recipe_name.lower() == stem.lower():
+            return path
+    available = ", ".join(name for name, _ in list_custom_recipes())
+    raise RecipeError(
+        f"Unknown custom recipe: {name!r} "
+        f"(looked in {custom_recipes_dir()})."
+        + (f" Available: {available}." if available else " Directory is empty.")
+    )
+
+
+def _parameter_names(recipe: dict) -> tuple[list[str], dict[str, str]]:
+    """Split a recipe's 'parameters' into (required names, {name: default})."""
+    names: list[str] = []
+    defaults: dict[str, str] = {}
+    declared = recipe.get("parameters", [])
+    if not declared:
+        return names, defaults
+    if not isinstance(declared, list):
+        raise RecipeError(
+            "'parameters' must be a list of names or 'name: default' mappings"
+        )
+    for item in declared:
+        if isinstance(item, str):
+            names.append(item)
+        elif (
+            isinstance(item, dict)
+            and len(item) == 1
+            and isinstance(next(iter(item.values())), (str, int, float, bool))
+        ):
+            name, default = next(iter(item.items()))
+            names.append(name)
+            defaults[name] = str(default)
+        else:
+            raise RecipeError(
+                "'parameters' entries must be names or single 'name: default' mappings"
+            )
+    return names, defaults
+
+
 def _load(path: str | Path) -> dict:
     with open(path, "r", encoding="utf-8") as f:
         recipe = yaml.safe_load(f)
@@ -37,12 +111,33 @@ def _load(path: str | Path) -> dict:
 
 
 class Context:
-    def __init__(self, recipe: dict) -> None:
+    def __init__(self, recipe: dict, bindings: dict | None = None) -> None:
         self.recipe = recipe
         self.settings = recipe.get("settings", {})
         self.outputs: dict[str, str] = {}
         self.resolved_inputs: dict[str, object] = {}
+        self.bindings = {str(k): str(v) for k, v in (bindings or {}).items()}
         self._resolve_inputs()
+        self._validate_parameters()
+
+    def _validate_parameters(self) -> None:
+        names, defaults = _parameter_names(self.recipe)
+        if not names and not defaults:
+            return
+        bindings = {**defaults, **self.bindings}
+        self.bindings = bindings
+        missing = [name for name in names if name not in bindings]
+        if missing:
+            raise RecipeError(
+                "Recipe requires parameters not provided: "
+                + ", ".join(f"{{{name}}}" for name in missing)
+            )
+        for name in self.bindings:
+            if name not in names and name not in ("input", "output"):
+                log21.warning(
+                    f"Binding '{name}' is not declared in 'parameters'; "
+                    "it will only apply if a step references it."
+                )
 
     def _resolve_inputs(self) -> None:
         for name, spec in self.recipe.get("inputs", {}).items():
@@ -57,11 +152,62 @@ class Context:
             else:
                 self.resolved_inputs[name] = spec
 
+    #: Path attributes usable as {binding.attr} in placeholders.
+    PATH_ATTRS = ("stem", "name", "suffix", "parent")
+
+    def _substitute_once(self, value: str) -> str:
+        """One round of placeholder substitution (no fixpoint, no checks).
+
+        Substitutes simultaneously in a single pass so interdependent bindings cannot
+        cancel each other out mid-round.
+        """
+        if "{temp_dir}" in value:
+            td = self.settings.get("temp_dir", "./.recipe-tmp")
+            value = value.replace("{temp_dir}", td)
+
+        def _field(match: re.Match) -> str:
+            name, attr = match.group(1), match.group(2)
+            if name not in self.bindings:
+                return match.group(0)
+            if attr is not None:
+                if attr not in self.PATH_ATTRS:
+                    raise RecipeError(
+                        f"Unknown placeholder attribute '{{{name}.{attr}}}': "
+                        f"expected one of {', '.join(self.PATH_ATTRS)}."
+                    )
+                return str(getattr(Path(self.bindings[name]), attr))
+            return self.bindings[name]
+
+        return re.sub(
+            r"\{([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?\}",
+            _field,
+            value,
+        )
+
     def resolve(self, value: object) -> object:
         if isinstance(value, str):
-            if "{temp_dir}" in value:
-                td = self.settings.get("temp_dir", "./.recipe-tmp")
-                value = value.replace("{temp_dir}", td)
+            # Defaults may reference other placeholders, so substitute to a
+            # fixpoint; leftovers are reported below.
+            for _ in range(10):
+                updated = self._substitute_once(value)
+                if updated == value:
+                    break
+                value = updated
+            else:
+                raise RecipeError(f"Circular placeholder reference in {value!r}.")
+            known = (
+                {"input", "output"}
+                | set(self.bindings)
+                | set(_parameter_names(self.recipe)[0])
+            )
+            for name in re.findall(
+                r"\{([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)?\}", value
+            ):
+                if name in known:
+                    raise RecipeError(
+                        f"Placeholder '{{{name}}}' has no value: pass it with "
+                        "--input/--output/--defines or declare it in 'parameters'."
+                    )
             return value
         if isinstance(value, dict):
             if "step" in value:
@@ -79,6 +225,8 @@ class Context:
             if "path" in value:
                 value["path"] = self.resolve(value["path"])
             return value
+        if isinstance(value, list):
+            return [self.resolve(item) for item in value]
         return value
 
     def ensure_parent(self, path: str) -> None:
@@ -173,6 +321,8 @@ def _handle_remove_pages(ctx: Context, step: dict) -> str:
     pages = step.get("pages_to_remove", [])
     output = ctx.resolve(step["output"])
     ctx.ensure_parent(output)
+    if isinstance(pages, str):
+        pages = parse_pages(pages)
     log21.info(f"Removing pages {pages} from '{input_file}'...")
     _remove_pages(input_file, pages, output)
     return output
@@ -317,9 +467,9 @@ OPERATIONS = {
 }
 
 
-def run_recipe(recipe_path: str | Path) -> None:
+def run_recipe(recipe_path: str | Path, bindings: dict | None = None) -> None:
     recipe = _load(recipe_path)
-    ctx = Context(recipe)
+    ctx = Context(recipe, bindings)
 
     name = recipe.get("name", Path(recipe_path).stem)
     log21.info(f"Running recipe: {name}")
@@ -346,7 +496,8 @@ def run_recipe(recipe_path: str | Path) -> None:
                     )
 
             log21.info(f"[{step_id}] {op}...")
-            result = handler(ctx, step)
+            resolved_step = {key: ctx.resolve(val) for key, val in step.items()}
+            result = handler(ctx, resolved_step)
             ctx.outputs[step_id] = result
             log21.info(f"[{step_id}] Done -> {result}")
 

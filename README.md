@@ -123,12 +123,6 @@ pdf-helper remove-pages <input_file> <output_file> <page_number_1>,<page_number_
 pdf-helper remove-pages 1.pdf new.pdf 1:3,6
 ```
 
-Page selections are comma-separated items where `start:end` selects an
-inclusive range. Numbers are 1-based (`0` is rejected), and negatives count
-back from the last page, so `5:-2` means from page 5 to one page before the
-last. Values starting with `-` must use the `--option=value` form
-(`--pages="-2:-1"`) so the CLI does not mistake them for flags.
-
 ### Add watermark to a PDF
 
 Overlay selectable vector text or an image file on PDF pages:
@@ -181,7 +175,71 @@ pdf-helper run-recipe remove-pages.yaml
 
 # E.g. Run with force overwrite and verbose logging
 pdf-helper run-recipe bundle-workflow.yaml --force --verbose
+
+# E.g. Run a built-in recipe template instead of a file
+pdf-helper run-recipe --builtin remove-pages --input report.pdf --output cleaned.pdf
+
+# E.g. Run a custom recipe from ~/.local/pdf-helper/recipes by name
+pdf-helper run-recipe --custom my-clean --input report.pdf --output cleaned.pdf
 ```
+
+Custom recipes are plain YAML recipe files stored in
+`~/.local/pdf-helper/recipes` (override with the `PDF_HELPER_RECIPES_DIR`
+environment variable) and run with the same `--input`/`--output`/`--defines`
+bindings. `generate-recipe` lists them alongside the built-in templates.
+
+#### Parameterized Recipes
+
+Recipes can take their main input/output paths (and any extra values) from
+the command line instead of hardcoding them, so one recipe works on many
+files. Write `{input}`, `{output}`, or any `{name}` placeholder in the YAML
+and bind it at runtime:
+
+```yaml
+name: "Remove specific pages"
+version: "1.0"
+parameters: [input, output]
+
+steps:
+  - id: clean
+    operation: remove_pages
+    input: "{input}"
+    pages_to_remove: [2, 4, 6]
+    output: "{output}"
+```
+
+```bash
+pdf-helper run-recipe clean.yaml --input report.pdf --output cleaned.pdf
+pdf-helper run-recipe clean.yaml --input a.pdf --output a-clean.pdf \
+    --defines pages=1:3 --defines mode=strict
+```
+
+`--input`/`--output` bind `{input}`/`{output}`; repeatable `--defines
+KEY=VALUE` binds any other `{name}`. The optional `parameters:` list
+declares what a recipe expects — bare names are required, while
+`name: default` mappings provide defaults that CLI flags override:
+
+```yaml
+parameters:
+  - input
+  - output
+  - label: PDF-Helper
+  - pages: "1,-1"
+```
+
+Path parts are available as `{input.stem}`, `{input.name}`,
+`{input.suffix}`, and `{input.parent}`, so outputs can be named after the
+input (e.g. `output: "{input.stem}-pages"`). Defaults may reference other
+placeholders, so `- output: "{input.stem}-stamped-pages"` works as an
+overridable default.
+
+Page selections use comma-separated items where `start:end` selects an
+inclusive range: `1:3,6` means pages 1, 2, 3 and 6. Numbers are 1-based
+(`0` is rejected), and negatives count back from the last page, so `5:-2`
+means from page 5 to one page before the last. Values starting with `-`
+must use the `--option=value` form (`--pages="-2:-1"`) so the CLI does not
+mistake them for flags. Built-in templates (`generate-recipe` lists them)
+accept bindings the same way via `--builtin <name>`.
 
 #### Recipe File Format
 
@@ -309,4 +367,4 @@ References
 
 + [pypdfium2](https://pypdfium2.readthedocs.io/en/stable/readme.html)
 + [PILlow](https://pillow.readthedocs.io/en/stable/)
-+ [log21](https://GitHub.com/MPCodeWriter21/log21)
++ [log21](https://gitlab.com/CodeWriter21/log21)

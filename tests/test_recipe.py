@@ -167,6 +167,87 @@ def test_cleanup_noop_without_setting(tmp_path: Path) -> None:
     assert td.exists()
 
 
+# Context bindings
+
+
+def test_bindings_substitute_placeholders() -> None:
+    ctx = Context({"steps": []}, {"input": "a.pdf", "label": "DRAFT"})
+    assert ctx.resolve("{input}") == "a.pdf"
+    assert ctx.resolve("{label} copy") == "DRAFT copy"
+    assert ctx.resolve("plain.pdf") == "plain.pdf"
+
+
+def test_bindings_combine_with_temp_dir() -> None:
+    ctx = Context(
+        {"steps": [], "settings": {"temp_dir": "/tmp/r"}},
+        {"input": "a.pdf"},
+    )
+    assert ctx.resolve("{temp_dir}/{input}") == "/tmp/r/a.pdf"
+
+
+def test_unbound_input_placeholder_fails() -> None:
+    ctx = Context({"steps": []})
+    with pytest.raises(RecipeError, match="input"):
+        ctx.resolve("{input}")
+
+
+def test_parameters_missing_raises() -> None:
+    with pytest.raises(RecipeError, match="output"):
+        Context({"steps": [], "parameters": ["input", "output"]}, {"input": "a.pdf"})
+
+
+def test_parameters_malformed_raises() -> None:
+    with pytest.raises(RecipeError, match="parameters"):
+        Context({"steps": [], "parameters": "input"})
+    with pytest.raises(RecipeError, match="parameters"):
+        Context({"steps": [], "parameters": [{"a": "x", "b": "y"}]})
+    with pytest.raises(RecipeError, match="parameters"):
+        Context({"steps": [], "parameters": [["nested"]]})
+
+
+def test_parameters_extra_binding_warns_but_runs() -> None:
+    ctx = Context({"steps": [], "parameters": ["input"]}, {"input": "a.pdf", "x": "1"})
+    assert ctx.resolve("{input}") == "a.pdf"
+
+
+def test_parameters_defaults_used_and_overridden() -> None:
+    recipe = {"steps": [], "parameters": ["input", {"label": "PDF-Helper"}]}
+    assert Context(recipe, {"input": "a.pdf"}).bindings["label"] == "PDF-Helper"
+    ctx = Context(recipe, {"input": "a.pdf", "label": "DRAFT"})
+    assert ctx.bindings["label"] == "DRAFT"
+    assert ctx.resolve("{label}") == "DRAFT"
+
+
+def test_parameters_default_references_other_placeholder() -> None:
+    recipe = {
+        "steps": [],
+        "parameters": ["input", {"output": "{input.stem}-stamped-pages"}],
+    }
+    ctx = Context(recipe, {"input": "reports/annual.pdf"})
+    assert ctx.resolve("{output}") == "annual-stamped-pages"
+
+
+def test_parameters_circular_default_fails() -> None:
+    recipe = {"steps": [], "parameters": [{"a": "{b}"}, {"b": "{a}"}]}
+    ctx = Context(recipe)
+    with pytest.raises(RecipeError, match="[Cc]ircular"):
+        ctx.resolve("{a}")
+
+
+def test_bindings_path_attributes() -> None:
+    ctx = Context({"steps": []}, {"input": "reports/annual.pdf"})
+    assert ctx.resolve("{input.stem}-pages") == "annual-pages"
+    assert ctx.resolve("{input.name}") == "annual.pdf"
+    assert ctx.resolve("{input.suffix}") == ".pdf"
+    assert ctx.resolve("{input.parent}") == "reports"
+
+
+def test_bindings_unknown_attribute_fails() -> None:
+    ctx = Context({"steps": []}, {"input": "a.pdf"})
+    with pytest.raises(RecipeError, match="Unknown placeholder attribute"):
+        ctx.resolve("{input.frobnicate}")
+
+
 # Handler: bundle (mocked core)
 
 
@@ -476,6 +557,94 @@ def test_run_recipe_multiple_steps(test_pdf: Path, tmp_path: Path) -> None:
     reader.close()
 
 
+# run_recipe: bindings
+
+
+def test_run_recipe_with_bindings(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "cleaned.pdf"
+    recipe = {
+        "parameters": ["input", "output"],
+        "steps": [
+            {
+                "id": "clean",
+                "operation": "remove_pages",
+                "input": "{input}",
+                "pages_to_remove": [1],
+                "output": "{output}",
+            }
+        ],
+    }
+    p = make_recipe(recipe, tmp_path)
+    run_recipe(str(p), {"input": str(test_pdf), "output": str(out)})
+    assert out.exists()
+    reader = PdfDocument(str(out))
+    assert len(reader) == 4
+    reader.close()
+
+
+def test_run_recipe_resolves_text_fields(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "stamped.pdf"
+    recipe = {
+        "parameters": ["input", "output", "label"],
+        "steps": [
+            {
+                "id": "stamp",
+                "operation": "watermark",
+                "input": "{input}",
+                "text": "{label}",
+                "output": "{output}",
+            }
+        ],
+    }
+    p = make_recipe(recipe, tmp_path)
+    run_recipe(
+        str(p),
+        {"input": str(test_pdf), "output": str(out), "label": "STAMPED"},
+    )
+    reader = PdfDocument(str(out))
+    text = reader.get_page(0).get_textpage().get_text_bounded()
+    assert "STAMPED" in text
+    reader.close()
+
+
+def test_run_recipe_missing_binding_fails(test_pdf: Path, tmp_path: Path) -> None:
+    recipe = {
+        "parameters": ["input", "output"],
+        "steps": [
+            {
+                "operation": "remove_pages",
+                "input": "{input}",
+                "pages_to_remove": [],
+                "output": "{output}",
+            }
+        ],
+    }
+    p = make_recipe(recipe, tmp_path)
+    with pytest.raises(RecipeError, match="output"):
+        run_recipe(str(p), {"input": str(test_pdf)})
+
+
+def test_run_recipe_negative_pages_variable(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "trimmed.pdf"
+    recipe = {
+        "parameters": ["input", "output", {"pages": "1,-1"}],
+        "steps": [
+            {
+                "id": "trim",
+                "operation": "remove_pages",
+                "input": "{input}",
+                "pages_to_remove": "{pages}",
+                "output": "{output}",
+            }
+        ],
+    }
+    p = make_recipe(recipe, tmp_path)
+    run_recipe(str(p), {"input": str(test_pdf), "output": str(out)})
+    reader = PdfDocument(str(out))
+    assert len(reader) == 3  # first and last of 5 removed
+    reader.close()
+
+
 # run_recipe: error handling
 
 
@@ -562,6 +731,124 @@ def test_run_recipe_cleanup_on_failure(tmp_path: Path) -> None:
     with pytest.raises(RecipeError):
         run_recipe(str(p))
     assert not td.exists()
+
+
+# run_recipe entry point: bindings and builtins
+
+
+def test_entry_defines_malformed_exits(tmp_path: Path) -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    with pytest.raises(SystemExit):
+        run_recipe_entry_point(tmp_path / "r.yaml", defines=["novalue"])
+
+
+def test_entry_unknown_builtin_exits() -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    with pytest.raises(SystemExit):
+        run_recipe_entry_point(builtin="nope")
+
+
+def test_entry_builtin_success(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
+    run_recipe_entry_point(
+        builtin="remove-pages",
+        input=Path("document.pdf"),
+        output=Path("cleaned.pdf"),
+        force=True,
+    )
+    out = tmp_path / "cleaned.pdf"
+    assert out.exists()
+    reader = PdfDocument(str(out))
+    assert len(reader) == 3  # 5 pages minus [2, 4]
+    reader.close()
+
+
+def _custom_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    custom = tmp_path / "recipes"
+    custom.mkdir()
+    (custom / "my-clean.yaml").write_text(
+        "steps:\n"
+        "  - id: clean\n"
+        "    operation: remove_pages\n"
+        '    input: "{input}"\n'
+        "    pages_to_remove: [1]\n"
+        '    output: "{output}"\n'
+    )
+    (custom / "notes.txt").write_text("not a recipe")
+    monkeypatch.setenv("PDF_HELPER_RECIPES_DIR", str(custom))
+    return custom
+
+
+def test_custom_recipes_dir_env_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdf_helper.recipe import custom_recipes_dir
+
+    monkeypatch.setenv("PDF_HELPER_RECIPES_DIR", str(tmp_path))
+    assert custom_recipes_dir() == tmp_path
+
+
+def test_custom_recipes_dir_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdf_helper.recipe import custom_recipes_dir
+
+    monkeypatch.delenv("PDF_HELPER_RECIPES_DIR", raising=False)
+    assert custom_recipes_dir() == Path.home() / ".local" / "pdf-helper" / "recipes"
+
+
+def test_list_custom_recipes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdf_helper.recipe import list_custom_recipes
+
+    custom = _custom_dir(tmp_path, monkeypatch)
+    assert list_custom_recipes() == [("my-clean", custom / "my-clean.yaml")]
+
+
+def test_get_custom_recipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdf_helper.recipe import get_custom_recipe
+
+    custom = _custom_dir(tmp_path, monkeypatch)
+    assert get_custom_recipe("my-clean") == custom / "my-clean.yaml"
+    assert get_custom_recipe("My-Clean") == custom / "my-clean.yaml"
+    assert get_custom_recipe("my-clean.yaml") == custom / "my-clean.yaml"
+    with pytest.raises(RecipeError, match="Unknown custom recipe"):
+        get_custom_recipe("nope")
+
+
+def test_entry_custom_success(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    _custom_dir(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
+    run_recipe_entry_point(
+        custom="my-clean",
+        input=Path("document.pdf"),
+        output=Path("custom-cleaned.pdf"),
+        force=True,
+    )
+    out = tmp_path / "custom-cleaned.pdf"
+    assert out.exists()
+    reader = PdfDocument(str(out))
+    assert len(reader) == 4
+    reader.close()
+
+
+def test_entry_unknown_custom_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    _custom_dir(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit):
+        run_recipe_entry_point(custom="nope")
 
 
 # Integration: run example recipe files

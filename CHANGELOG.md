@@ -9,13 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Unreleased]
 ------------
 
-### Changed
+### Added
 
+- Parameterized recipes: `{input}`/`{output}`/`{name}` placeholders bound
+  from the CLI (`--input`, `--output`, repeatable `--defines KEY=VALUE`),
+  with an optional `parameters:` declaration for fail-fast validation
+- `run-recipe --builtin <name>`: run a built-in recipe template directly;
+  all built-in templates now take `{input}`/`{output}` bindings
+- Custom recipes directory (`~/.local/pdf-helper/recipes`,
+  `PDF_HELPER_RECIPES_DIR` override) with `run-recipe --custom <name>`;
+  `generate-recipe` lists custom recipes too
+- Recipe `parameters:` entries support `name: default` mappings (CLI flags
+  override the defaults); `remove_pages` accepts page ranges as strings so
+  `{variables}` work there too
 - Page selection syntax now uses `:` for ranges (`1:3,6`, `5:-2`) instead
   of `-`, freeing `-` for negative indices (`-1` = last page) in page
   strings and all page-selection APIs (`remove_pages`, `pdf_to_image`,
   `extract_text`); page `0` is rejected with a clear error since pages are
   1-indexed
+- `{binding.attr}` placeholders (`stem`, `name`, `suffix`, `parent`) for
+  input-derived output names in recipes
+- Example recipe `examples/recipes/trim-stamp-export.yaml`: trim first/last
+  pages, stamp a label, export PNGs — all parameterized
+- Recipe JSON Schema: new `parameters` property
+
+### Changed
+
+- Upgraded `log21` 3.3.3 → 3.4.0 (repeatable flags, mutually exclusive args)
 
 [0.5.0]
 -------
