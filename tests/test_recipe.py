@@ -251,7 +251,7 @@ def test_handle_to_image(tmp_path: Path) -> None:
     (tmp_path / "in.pdf").write_text("")
     step = {
         "input": str(tmp_path / "in.pdf"),
-        "pages": "1-3",
+        "pages": "1:3",
         "scale": 3,
         "output": str(tmp_path / "imgs"),
     }
@@ -270,7 +270,7 @@ def test_handle_extract_text(tmp_path: Path) -> None:
     (tmp_path / "in.pdf").write_text("")
     step = {
         "input": str(tmp_path / "in.pdf"),
-        "pages": "1-2",
+        "pages": "1:2",
         "max_characters": 100,
         "reverse_lines": True,
         "output": str(tmp_path / "out.txt"),
@@ -318,7 +318,7 @@ def test_handle_watermark_image_pages(tmp_path: Path) -> None:
     step = {
         "input": "in.pdf",
         "image": "logo.png",
-        "pages": "1-3",
+        "pages": "1:3",
         "image_scale": 0.5,
         "output": "out.pdf",
     }

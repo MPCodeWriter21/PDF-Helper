@@ -125,7 +125,7 @@
                     },
                     "pages": {
                       "oneOf": [
-                        { "type": "string", "description": "Page range string like '1-5,7'" },
+                        { "type": "string", "description": "Page range string like '1:5,7'" },
                         {
                           "type": "array",
                           "items": { "type": "integer" },
@@ -154,7 +154,7 @@
           },
           "pages": {
             "oneOf": [
-              { "type": "string", "description": "Page range string like '1-5,7'" },
+              { "type": "string", "description": "Page range string like '1:5,7'" },
               {
                 "type": "array",
                 "items": { "type": "integer" },

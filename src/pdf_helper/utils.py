@@ -1,4 +1,5 @@
 import re
+from collections.abc import Collection
 
 POSITION_PATTERN = re.compile(
     r"^(top|bottom|center|left|right|\d{1,3}%?|\d+(?:\.\d+)?)"
@@ -37,20 +38,82 @@ def _axis_value(
     return float(value)
 
 
-def parse_pages(pages: str) -> list[int]:
-    """Parses the pages string into a list of pages.
+def parse_pages(pages: str) -> list[int | tuple[int, int]]:
+    """Parses the pages string into a list of pages and page ranges.
 
-    :param pages: The pages string
-        Example: '1-5,7,9-11'
-    :return: A list of pages
+    :param pages: The pages string. Items are separated by commas; a single
+        number selects one page and `start:end` selects an inclusive range.
+        Numbers are 1-based, and negatives count back from the last page,
+        so '5:-2' means from page 5 to one page before the last. Ranges
+        that touch negative numbers cannot be expanded without the page
+        count and are returned as (start, end) tuples for
+        `normalize_page_numbers` to expand later.
+        Example: '1:5,7,9:11'
+    :return: A list of 1-based page numbers and (start, end) range tuples.
         Example: [1, 2, 3, 4, 5, 7, 9, 10, 11]
+    :raises ValueError: On invalid syntax, page 0 (pages are 1-indexed),
+        or a reversed positive range.
     """
-    pages_ = pages.replace(" ", "")
-    pages_ = pages_.split(",")
-    pages_ = [x.split("-") for x in pages_]
-    pages_ = [x if len(x) == 1 else range(int(x[0]), int(x[1]) + 1) for x in pages_]
-    pages_ = [int(x) for y in pages_ for x in y]
-    return pages_
+    result: list[int | tuple[int, int]] = []
+    for part in pages.replace(" ", "").split(","):
+        if re.fullmatch(r"[+-]?\d+", part):
+            number = int(part)
+            if number == 0:
+                raise ValueError(f"Invalid page 0 in {pages!r}: pages are 1-indexed.")
+            result.append(number)
+            continue
+        if ":" in part:
+            bits = part.split(":")
+            if len(bits) == 2 and bits[0] and bits[1]:
+                try:
+                    start, end = int(bits[0]), int(bits[1])
+                except ValueError:
+                    raise ValueError(f"Invalid pages string: {pages!r}") from None
+                if start == 0 or end == 0:
+                    raise ValueError(
+                        f"Invalid page 0 in {pages!r}: pages are 1-indexed."
+                    )
+                if start > 0 and end > 0:
+                    if start > end:
+                        raise ValueError(f"Invalid range {part!r}: start is after end.")
+                    result.extend(range(start, end + 1))
+                else:
+                    result.append((start, end))
+                continue
+        raise ValueError(f"Invalid pages string: {pages!r}")
+    return result
+
+
+def normalize_page_numbers(
+    pages: Collection[int | tuple[int, int]], page_count: int
+) -> list[int]:
+    """Resolve negatives and expand deferred ranges against the page count.
+
+    :param pages: Page numbers (negatives count back from the last page) and (start,
+        end) range tuples from `parse_pages`.
+    :param page_count: Total number of pages in the document.
+    :return: Plain 1-based page numbers with negatives resolved and ranges expanded.
+    :raises ValueError: If a range resolves backwards (start after end).
+    """
+    normalized: list[int] = []
+    for page in pages:
+        if isinstance(page, tuple):
+            start, end = page
+            start = start if start > 0 else page_count + start + 1
+            end = end if end > 0 else page_count + end + 1
+            if start > end:
+                raise ValueError(
+                    f"Invalid range ({page[0]}, {page[1]}): start resolves after end."
+                )
+            normalized.extend(range(start, end + 1))
+        elif page >= 1:
+            normalized.append(page)
+        elif page == 0:
+            # Leave for downstream validation (pages are 1-indexed).
+            normalized.append(page)
+        else:
+            normalized.append(page_count + page + 1)
+    return normalized
 
 
 def parse_position(

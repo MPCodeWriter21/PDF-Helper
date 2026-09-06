@@ -31,7 +31,7 @@ steps:
         pages: [1, 2, 3]
       - logo.png
       - path: chapter-2.pdf
-        pages: "1-5,8,10-12"
+        pages: "1:5,8,10:12"
       - path: appendix.pdf
         pages: [1, 3, 5]
     output: compiled.pdf
@@ -58,7 +58,7 @@ steps:
     input:
       step: split
       file: report_part_2.pdf
-    pages: "1-3"
+    pages: "1:3"
     scale: 3
     output: ./output/images
 
@@ -67,7 +67,7 @@ steps:
     input:
       step: split
       file: report_part_1.pdf
-    pages: "1-4"
+    pages: "1:4"
     max_characters: 5000
     reverse_lines: true
     output: ./output/chapter-1-text.txt
@@ -84,7 +84,7 @@ steps:
   - id: extract
     operation: extract_text
     input: document.pdf
-    pages: "1-5,8"
+    pages: "1:5,8"
     max_characters: -1
     output: extracted-text.txt
 """
@@ -100,7 +100,7 @@ steps:
   - id: render
     operation: pdf_to_image
     input: document.pdf
-    pages: "1-10"
+    pages: "1:10"
     scale: 3
     output: ./images
 """

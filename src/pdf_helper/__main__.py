@@ -84,7 +84,7 @@ def remove_pages_entry_point(
     :param input_path: Path to PDF file to remove pages from.
     :param output_path: Path to write PDF file to.
     :param pages_to_remove: Comma-separated list of pages to remove.
-        Example: '1-5,7,9-11'
+        Example: '1:5,7,9:11'
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -144,7 +144,7 @@ def pdf_to_image_entry_point(
     :param input_path: Path to PDF file to convert.
     :param output_directory: Path to directory to write images to.
     :param pages_to_convert: Comma-separated list of pages to convert.
-        Example: '1-5,7,9-11'
+        Example: '1:5,7,9:11'
     :param scale: Scale of each image.
     :param force: Force overwrite of output directory.
     :param verbose: Print verbose output.
@@ -206,7 +206,7 @@ def extract_text_entry_point(
     :param input_path: Path to PDF file to extract text from.
     :param output_path: Path to write extracted text to. (Writes to stdout if not
         provided)
-    :param pages_to_extract_from: Pages to extract text from. Example: '1-5,7,9-11'
+    :param pages_to_extract_from: Pages to extract text from. Example: '1:5,7,9:11'
     :param max_number_of_characters: Maximum number of characters to extract in total.
     :param characters_to_split: Create a new file if the number of characters in the
         extracted text exceeds this value.
@@ -346,7 +346,7 @@ def watermark_pdf_entry_point(
     :param watermark_image: Image file to overlay as watermark.
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: Comma-separated list of 1-based pages to watermark.
-        Example: '1-5,7,9-11'. All pages when omitted.
+        Example: '1:5,7,9:11'. All pages when omitted.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Arial'. Built-in Helvetica when omitted.
     :param force: Force overwrite of output file.

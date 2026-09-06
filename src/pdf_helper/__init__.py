@@ -13,6 +13,8 @@ import pypdfium2.raw as pdfium_c
 from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 
+from .utils import normalize_page_numbers
+
 __version__ = "0.5.0"
 
 __all__ = [
@@ -150,13 +152,16 @@ def remove_pages(
     """Remove pages from a PDF file.
 
     :param input_file: PDF file to remove pages from.
-    :param pages_to_remove: List of pages to remove. A one based collection of indices.
+    :param pages_to_remove: List of pages to remove. A one based collection of indices;
+        negative numbers count back from the last page.
     :param output_stream: Output stream to write to.
     :return: Number of pages removed.
     """
     writer = PdfDocument.new()
     reader = PdfDocument(input_file)
-    pages_to_remove = tuple(i - 1 for i in pages_to_remove)
+    pages_to_remove = tuple(
+        i - 1 for i in normalize_page_numbers(pages_to_remove, len(reader))
+    )
     pages_to_add = [i for i in range(len(reader)) if i not in pages_to_remove]
     writer.import_pages(reader, pages_to_add)
     writer.save(output_stream, version=reader.get_version())
@@ -190,6 +195,8 @@ def pdf_to_image(
     name = input_file.name.rsplit(".", maxsplit=1)[0]
     # Number of digits each number in the filename should have
     length = len(str(len(pdf)))
+    if pages_to_convert:
+        pages_to_convert = normalize_page_numbers(pages_to_convert, len(pdf))
     try:
         if not pages_to_convert:
             for i, page in enumerate(pdf, start=1):
@@ -217,7 +224,8 @@ def extract_text(
     """Extract text from a PDF file.
 
     :param input_file: PDF file to extract text from.
-    :param pages_to_extract_from: Pages to extract text from.
+    :param pages_to_extract_from: Pages to extract text from. Negative numbers count
+        back from the last page.
     :param max_number_of_characters: Maximum number of characters to extract in total.
     :param reverse_lines: Reverse the characters in each line (Useful for Persian text)
     :return: Extracted text.
@@ -225,7 +233,9 @@ def extract_text(
     pdf = pdfium.PdfDocument(input_file)
     text = ""
     if pages_to_extract_from:
-        pages_to_extract_from = sorted(pages_to_extract_from)
+        pages_to_extract_from = sorted(
+            normalize_page_numbers(pages_to_extract_from, len(pdf))
+        )
         if pages_to_extract_from[0] < 1:
             raise ValueError("Pages must be >= 1")
         if pages_to_extract_from[-1] > len(pdf):
@@ -292,7 +302,9 @@ def split_pdf(
         output_directory.mkdir(parents=True)
 
     pdf = pdfium.PdfDocument(input_file)
-    if not split_points:
+    if split_points:
+        split_points = normalize_page_numbers(split_points, len(pdf))
+    else:
         split_points = range(1, len(pdf) - 1)
     split_points = [0] + sorted(set(split_points)) + [len(pdf)]
 
@@ -592,17 +604,17 @@ def watermark_pdf(
         raise ValueError("Font size must be positive.")
     if has_image and image_scale <= 0:
         raise ValueError("Image scale must be positive.")
-    if pages is not None:
-        pages = sorted(set(pages))
-        if pages and pages[0] < 1:
-            raise ValueError("Pages must be >= 1")
 
     alpha = round(opacity * 255)
     reader = PdfDocument(input_file)
     writer = PdfDocument.new()
     try:
-        if pages is not None and pages and pages[-1] > len(reader):
-            raise ValueError(f"Page {pages[-1]} does not exist in `{input_file}`")
+        if pages is not None:
+            pages = sorted(set(normalize_page_numbers(pages, len(reader))))
+            if pages and pages[0] < 1:
+                raise ValueError("Pages must be >= 1")
+            if pages and pages[-1] > len(reader):
+                raise ValueError(f"Page {pages[-1]} does not exist in `{input_file}`")
         writer.import_pages(reader)
         targets = set(pages) if pages is not None else None
 

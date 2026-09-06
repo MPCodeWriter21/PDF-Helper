@@ -121,13 +121,15 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
             path = ctx.resolve(spec["path"])
             pages_spec = spec.get("pages")
             if pages_spec and str(path).lower().endswith(".pdf"):
+                from .utils import normalize_page_numbers
+
                 if isinstance(pages_spec, str):
                     pages = parse_pages(pages_spec)
                 else:
                     pages = list(pages_spec)
-                pages_zero = [p - 1 for p in pages]
                 log21.info(f"Adding '{path}' pages {pages}...")
                 reader = PdfDocument(path)
+                pages_zero = [p - 1 for p in normalize_page_numbers(pages, len(reader))]
                 writer.import_pages(reader, pages_zero)
                 reader.close()
             else:

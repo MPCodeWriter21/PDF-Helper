@@ -103,7 +103,10 @@ pdf-helper to-image <input_file> <output_folder> \
         -p <page_number_1>,<page_number_2>,...,<page_number_n> -s <scale_factor>
 
 # E.g. Export pages 1, 2, 3 and 6 from a PDF with scale factor 1
-pdf-helper to-image 1.pdf images -p 1-3,6 -s 1
+pdf-helper to-image 1.pdf images -p 1:3,6 -s 1
+
+# E.g. Export the last three pages with scale factor 1
+pdf-helper to-image 1.pdf images -p -3:-1 -s 1
 
 # E.g. Export all pages from a PDF with scale 2
 pdf-helper to-image my-pdf.pdf my-images
@@ -117,8 +120,14 @@ Remove pages from a PDF:
 pdf-helper remove-pages <input_file> <output_file> <page_number_1>,<page_number_2>,...,<page_number_n>
 
 # E.g. Remove pages 1, 2, 3 and 6 from a PDF
-pdf-helper remove-pages 1.pdf new.pdf 1-3,6
+pdf-helper remove-pages 1.pdf new.pdf 1:3,6
 ```
+
+Page selections are comma-separated items where `start:end` selects an
+inclusive range. Numbers are 1-based (`0` is rejected), and negatives count
+back from the last page, so `5:-2` means from page 5 to one page before the
+last. Values starting with `-` must use the `--option=value` form
+(`--pages="-2:-1"`) so the CLI does not mistake them for flags.
 
 ### Add watermark to a PDF
 
@@ -130,7 +139,7 @@ pdf-helper add-watermark my-pdf.pdf watermarked.pdf DRAFT
 
 # E.g. Overlay a logo in the bottom-right corner of pages 1-3
 pdf-helper add-watermark my-pdf.pdf watermarked.pdf --watermark-image logo.png \
-    --position bottom-right --image-scale 0.5 --pages 1-3
+    --position bottom-right --image-scale 0.5 --pages 1:3
 
 # E.g. Stamp text with a custom font (file path or installed name like Arial)
 pdf-helper add-watermark my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
@@ -237,7 +246,7 @@ steps:
     input:
       step: split
       file: report_part_2.pdf
-    pages: "1-3"
+    pages: "1:3"
     scale: 3
     output: ./output/images
 
@@ -247,7 +256,7 @@ steps:
     input:
       step: split
       file: report_part_1.pdf
-    pages: "1-4"
+    pages: "1:4"
     max_characters: 5000
     reverse_lines: true
     output: ./output/chapter-1-text.txt

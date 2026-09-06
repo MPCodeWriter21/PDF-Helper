@@ -23,7 +23,7 @@ steps:
     inputs:
       - cover-page.pdf
       - path: executive-summary.pdf
-        pages: "1-3"
+        pages: "1:3"
       - path: financial-report.pdf
         pages: [1, 2, 3, 5, 7, 10, 11, 12]
     output: "{temp_dir}/assembled.pdf"

@@ -29,5 +29,5 @@ steps:
     position: bottom-right
     opacity: 0.8
     rotation: 0
-    pages: "1-3"
+    pages: "1:3"
     output: watermarked.pdf
