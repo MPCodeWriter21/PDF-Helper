@@ -19,6 +19,7 @@ from . import (
     remove_pages as _remove_pages,
     set_metadata as _set_metadata,
     watermark_pdf as _watermark_pdf,
+    clear_metadata as _clear_metadata,
 )
 from .utils import parse_pages
 
@@ -437,19 +438,32 @@ def _handle_metadata(ctx: Context, step: dict) -> str:
     output = ctx.resolve(step["output"])
     meta = {
         k: step[k]
-        for k in ("title", "author", "subject", "keywords", "producer")
+        for k in (
+            "title",
+            "author",
+            "subject",
+            "keywords",
+            "creator",
+            "producer",
+            "creationdate",
+            "moddate",
+        )
         if k in step
     }
 
     ctx.ensure_parent(output)
     log21.info(f"Setting metadata on '{input_file}'...")
-    try:
-        _set_metadata(input_file, output, meta)
-    except NotImplementedError:
-        log21.warning(
-            "Metadata operations are not yet implemented; copying input as-is."
-        )
-        shutil.copy2(input_file, output)
+    _set_metadata(input_file, output, meta)
+    return str(output)
+
+
+def _handle_clear_metadata(ctx: Context, step: dict) -> str:
+    input_file = ctx.resolve(step["input"])
+    output = ctx.resolve(step["output"])
+
+    ctx.ensure_parent(output)
+    log21.info(f"Clearing metadata on '{input_file}'...")
+    _clear_metadata(input_file, output)
     return str(output)
 
 
@@ -464,6 +478,7 @@ OPERATIONS = {
     "watermark": _handle_watermark,
     "encrypt": _handle_encrypt,
     "metadata": _handle_metadata,
+    "clear_metadata": _handle_clear_metadata,
 }
 
 

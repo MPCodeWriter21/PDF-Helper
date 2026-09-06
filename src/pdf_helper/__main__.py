@@ -17,9 +17,12 @@ from . import (
     split_pdf,
     list_fonts,
     extract_text,
+    get_metadata,
     pdf_to_image,
     remove_pages,
+    set_metadata,
     watermark_pdf,
+    clear_metadata,
 )
 from .utils import parse_pages
 from .recipe import RecipeError, run_recipe, get_custom_recipe, list_custom_recipes
@@ -571,6 +574,171 @@ def generate_recipe_entry_point(
         log21.info(f'Generated recipe template at `{output_path}`')
 
 
+def show_metadata_entry_point(
+    input_paths: Sequence[Path],
+    /,
+    verbose: bool = False
+) -> None:
+    """Show the metadata of one or more PDF files.
+
+    :param input_paths: Paths to the PDF files to inspect.
+    :param verbose: Print verbose output.
+    """
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    failed = False
+    for index, input_path in enumerate(input_paths):
+        if not input_path.exists():
+            log21.error(f'Input file `{input_path}` does not exist.')
+            failed = True
+            continue
+        if index > 0:
+            print()
+        print(f'{input_path}:')
+        try:
+            metadata = get_metadata(input_path)
+        except (ValueError, RuntimeError) as e:
+            log21.error(str(e))
+            failed = True
+            continue
+        shown = False
+        for field in (
+            'title', 'author', 'subject', 'keywords', 'creator', 'producer',
+            'creationdate', 'moddate',
+        ):
+            value = metadata[field]
+            if value is None or value == '':
+                continue
+            if hasattr(value, 'isoformat'):
+                value = value.isoformat()
+            print(f'  {field}: {value}')
+            shown = True
+        if not shown:
+            print('  No metadata set.')
+    if failed:
+        sys.exit(1)
+
+
+def edit_metadata_entry_point(
+    input_path: Path,
+    output_path: Path,
+    /,
+    title: str | None = None,
+    author: str | None = None,
+    subject: str | None = None,
+    keywords: str | None = None,
+    creator: str | None = None,
+    producer: str | None = None,
+    creation_date: str | None = None,
+    modification_date: str | None = None,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Set metadata fields on a PDF file.
+
+    Only the given fields are modified.
+
+    :param input_path: Path to PDF file to modify.
+    :param output_path: Path to write the modified PDF file to.
+    :param title: Title to set.
+    :param author: Author to set.
+    :param subject: Subject to set.
+    :param keywords: Keywords to set.
+    :param creator: Creator to set.
+    :param producer: Producer to set.
+    :param creation_date: Creation date to set (PDF date string).
+    :param modification_date: Modification date to set (PDF date string).
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    metadata = {
+        key: value
+        for key, value in (
+            ('title', title),
+            ('author', author),
+            ('subject', subject),
+            ('keywords', keywords),
+            ('creator', creator),
+            ('producer', producer),
+            ('creationdate', creation_date),
+            ('moddate', modification_date),
+        )
+        if value is not None
+    }
+    if not metadata:
+        log21.critical('Nothing to set: provide at least one metadata flag.')
+        sys.exit(1)
+    log21.info(f'Setting metadata on `{input_path}`...')
+    try:
+        number_of_pages = set_metadata(input_path, output_path, metadata)
+        log21.info(f'Set metadata on {number_of_pages} page(s).')
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
+def clear_metadata_entry_point(
+    input_path: Path,
+    output_path: Path,
+    /,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Remove all metadata from a PDF file.
+
+    :param input_path: Path to PDF file to clear.
+    :param output_path: Path to write the cleared PDF file to.
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    log21.info(f'Clearing metadata on `{input_path}`...')
+    try:
+        number_of_pages = clear_metadata(input_path, output_path)
+        log21.info(f'Cleared metadata on {number_of_pages} page(s).')
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
 def main() -> None:
     try:
         if sys.platform == 'win32':
@@ -587,7 +755,12 @@ def main() -> None:
                 'extract-text': extract_text_entry_point,
                 'split': split_pdf_entry_point,
                 'run-recipe': run_recipe_entry_point,
-                'generate-recipe': generate_recipe_entry_point
+                'generate-recipe': generate_recipe_entry_point,
+                'metadata': {
+                    'show': show_metadata_entry_point,
+                    'clear': clear_metadata_entry_point,
+                    'edit': edit_metadata_entry_point,
+                },
             },
             mutually_exclusive={
                 'run-recipe': [

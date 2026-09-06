@@ -8,6 +8,7 @@ import yaml
 import pytest
 from pypdfium2 import PdfDocument
 
+from pdf_helper import get_metadata, set_metadata
 from tests.conftest import make_recipe
 from pdf_helper.recipe import (
     OPERATIONS,
@@ -23,6 +24,7 @@ from pdf_helper.recipe import (
     _handle_watermark,
     _handle_extract_text,
     _handle_remove_pages,
+    _handle_clear_metadata,
 )
 
 # yapf: enable
@@ -471,20 +473,44 @@ def test_handle_encrypt_fallback(mock_func: MagicMock, tmp_path: Path) -> None:
     assert (tmp_path / "out.pdf").read_text() == "pdf data"
 
 
-@patch("pdf_helper.recipe._set_metadata", side_effect=NotImplementedError)
-def test_handle_metadata_fallback(mock_func: MagicMock, tmp_path: Path) -> None:
-    src = tmp_path / "in.pdf"
-    src.write_text("pdf data")
+def test_handle_metadata_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
     step = {
-        "input": str(src),
+        "input": "in.pdf",
         "title": "Test",
         "author": "Me",
-        "output": str(tmp_path / "out.pdf"),
+        "keywords": ["a", "b"],
+        "creator": "Tool",
+        "output": "out.pdf",
     }
+    with patch("pdf_helper.recipe._set_metadata") as mock:
+        result = _handle_metadata(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        {"title": "Test", "author": "Me", "keywords": ["a", "b"], "creator": "Tool"},
+    )
+    assert result == "out.pdf"
+
+
+def test_handle_metadata_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    out = tmp_path / "out.pdf"
+    step = {"input": str(test_pdf), "title": "Hello", "output": str(out)}
     result = _handle_metadata(ctx, step)
-    assert result == str(tmp_path / "out.pdf")
-    assert (tmp_path / "out.pdf").read_text() == "pdf data"
+    assert result == str(out)
+    assert get_metadata(str(out))["title"] == "Hello"
+
+
+def test_handle_clear_metadata_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    src = tmp_path / "src.pdf"
+    set_metadata(str(test_pdf), str(src), {"title": "T"})
+    out = tmp_path / "out.pdf"
+    step = {"input": str(src), "output": str(out)}
+    result = _handle_clear_metadata(ctx, step)
+    assert result == str(out)
+    assert all(value in ("", None) for value in get_metadata(str(out)).values())
 
 
 # OPERATIONS registry
@@ -500,6 +526,7 @@ def test_all_operations_registered() -> None:
         "watermark",
         "encrypt",
         "metadata",
+        "clear_metadata",
     }
     assert set(OPERATIONS.keys()) == expected
 

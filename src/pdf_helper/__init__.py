@@ -2,12 +2,16 @@
 
 import io
 import os
+import re
 import sys
 import ctypes
+import contextlib
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 from collections.abc import Sequence, Collection
 
 import log21
+import pikepdf
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from PIL import Image
@@ -19,11 +23,15 @@ __version__ = "0.5.0"
 
 __all__ = [
     "bundle",
+    "clear_metadata",
     "encrypt_pdf",
     "extract_text",
+    "get_metadata",
     "image_to_pdf",
     "list_fonts",
     "merge_pdfs",
+    "parse_metadata_date",
+    "parse_pdf_date",
     "pdf_to_image",
     "remove_pages",
     "set_metadata",
@@ -87,6 +95,7 @@ def bundle(
             # Public API historically raises ValueError here; keep it.
             raise ValueError(f"Unsupported input file type: {type(input_file)}")  # noqa: TRY004
     writer.save(output_stream)
+    _stamp_output_metadata(output_stream, _first_pdf_input(input_files))
     return len(writer)
 
 
@@ -106,6 +115,7 @@ def merge_pdfs(
         reader = PdfDocument(input_file)
         writer.import_pages(reader)
     writer.save(output_stream)
+    _stamp_output_metadata(output_stream, _first_pdf_input(input_files))
     return len(writer)
 
 
@@ -141,6 +151,7 @@ def image_to_pdf(
         bitmap.close()
         image.close()
     writer.save(output_stream)
+    _stamp_output_metadata(output_stream)
     return len(writer)
 
 
@@ -168,6 +179,7 @@ def remove_pages(
     writer.close()
     pages_removed = len(reader) - len(pages_to_add)
     reader.close()
+    _stamp_output_metadata(output_stream, input_file)
     return pages_removed
 
 
@@ -324,6 +336,7 @@ def split_pdf(
         output_file = output_directory / f"{input_file.stem}_part_{i + 1}.pdf"
         try:
             writer.save(output_file)
+            _stamp_output_metadata(output_file, input_file)
             log21.info(f"Saved split file to {output_file}")
         except PermissionError as err:
             raise PermissionError(
@@ -726,6 +739,7 @@ def watermark_pdf(
     finally:
         writer.close()
         reader.close()
+    _stamp_output_metadata(output_file, input_file)
     return count
 
 
@@ -750,6 +764,172 @@ def encrypt_pdf(
     )
 
 
+#: Lowercase field names mapped to PDF Info-dictionary keys.
+METADATA_FIELDS = {
+    "title": "/Title",
+    "author": "/Author",
+    "subject": "/Subject",
+    "keywords": "/Keywords",
+    "creator": "/Creator",
+    "producer": "/Producer",
+    "creationdate": "/CreationDate",
+    "moddate": "/ModDate",
+}
+
+
+def _pdf_date_now() -> str:
+    """Current local time formatted as a PDF date string."""
+    now = datetime.now(timezone.utc).astimezone()
+    offset = now.strftime("%z")
+    return f"D:{now:%Y%m%d%H%M%S}{offset[:3]}'{offset[3:]}'"
+
+
+def parse_pdf_date(value: str) -> datetime:
+    """Parse a PDF date string into a timezone-aware datetime.
+
+    Accepts full (`D:20260115120000+01'00'`) and truncated (`D:20260115`) PDF forms; a
+    missing offset means UTC.
+
+    :raises ValueError: If the string is not a PDF date.
+    """
+    match = re.fullmatch(
+        r"D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([+-]\d{2}'\d{2}'|Z)?",
+        value.strip(),
+    )
+    if not match:
+        raise ValueError(f"Invalid PDF date string: {value!r}.")
+    year, month, day, hour, minute, second, zone = match.groups()
+    try:
+        result = datetime(
+            int(year),
+            int(month or 1),
+            int(day or 1),
+            int(hour or 0),
+            int(minute or 0),
+            int(second or 0),
+        )
+    except ValueError:
+        raise ValueError(f"Invalid PDF date string: {value!r}.") from None
+    if zone is None or zone == "Z":
+        return result.replace(tzinfo=timezone.utc)
+    sign = 1 if zone[0] == "+" else -1
+    offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6]))
+    return result.replace(tzinfo=timezone(sign * offset))
+
+
+def parse_metadata_date(value: datetime | str, field: str) -> datetime:
+    """Parse user-supplied date input into a timezone-aware datetime.
+
+    Accepts PDF date strings, ISO 8601 (`2026-09-04`, `2026-09-04T12:30`, `...` with
+    offsets), and `YYYY-MM-DD HH:MM[:SS]`. Naive inputs are interpreted as local time.
+    """
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.astimezone()
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            return parse_pdf_date(text)
+        except ValueError:
+            pass
+        try:
+            parsed = datetime.fromisoformat(text)
+            return parsed if parsed.tzinfo is not None else parsed.astimezone()
+        except ValueError:
+            pass
+        for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(text, pattern).astimezone()
+            except ValueError:
+                continue
+    raise ValueError(
+        f"Invalid date for metadata field {field!r}: expected a datetime, "
+        "a PDF date string, or an ISO date like '2026-09-04 12:30'."
+    )
+
+
+def _pdf_date(value: datetime | str, field: str) -> str:
+    """Normalize a datetime or date string for a metadata date field."""
+    return _format_datetime(parse_metadata_date(value, field))
+
+
+def _format_datetime(value: datetime) -> str:
+    """Format a datetime as a PDF date string in its own timezone."""
+    aware = value if value.tzinfo is not None else value.astimezone()
+    offset = aware.strftime("%z")
+    return f"D:{aware:%Y%m%d%H%M%S}{offset[:3]}'{offset[3:]}'"
+
+
+def _normalize_metadata(metadata: dict) -> dict[str, str]:
+    """Validate user metadata and map it to Info-dictionary keys/values."""
+    normalized: dict[str, str] = {}
+    for key, value in metadata.items():
+        field = str(key).lower()
+        if field not in METADATA_FIELDS:
+            raise ValueError(
+                f"Unknown metadata field {key!r}: expected one of "
+                + ", ".join(sorted(METADATA_FIELDS))
+                + "."
+            )
+        if field == "keywords" and isinstance(value, (list, tuple)):
+            value = ", ".join(str(item) for item in value)
+        if field in ("creationdate", "moddate"):
+            value = _pdf_date(value, field)
+        normalized[METADATA_FIELDS[field]] = str(value)
+    return normalized
+
+
+def _fill_metadata_defaults(pdf: "pikepdf.Pdf") -> None:
+    """Fill PDF-Helper default metadata on an open pikepdf document.
+
+    Sets Producer (`PDF-Helper <version>`) and CreationDate when empty and always
+    refreshes ModDate.
+    """
+    info = pdf.docinfo
+    producer = info.get("/Producer")
+    if not producer or producer in ("PDFium",):
+        info["/Producer"] = f"PDF-Helper {__version__}"
+    if not info.get("/CreationDate"):
+        info["/CreationDate"] = _pdf_date_now()
+    info["/ModDate"] = _pdf_date_now()
+
+
+def _stamp_output_metadata(output_stream: object, source: object = None) -> None:
+    """Carry source metadata onto a file output, then fill default gaps.
+
+    Only path outputs are stamped; streams keep whatever the writer set. A missing or
+    unreadable source simply means no carrying.
+    """
+    if not isinstance(output_stream, (str, Path, os.PathLike)):
+        return
+    entries: dict = {}
+    if isinstance(source, (str, Path, os.PathLike)) and os.path.exists(source):
+        try:
+            with pikepdf.open(source) as src:
+                # str(): docinfo values are foreign objects bound to src.
+                entries = {str(key): str(value) for key, value in src.docinfo.items()}
+        except Exception:  # noqa: BLE001 -- best effort; defaults still apply
+            entries = {}
+    with pikepdf.open(output_stream, allow_overwriting_input=True) as pdf:
+        for key, value in entries.items():
+            pdf.docinfo[key] = value
+        _fill_metadata_defaults(pdf)
+        pdf.save(output_stream)
+
+
+def _first_pdf_input(
+    input_files: object,
+) -> str | Path | os.PathLike | None:
+    """First path-like PDF input, if any (for metadata carrying)."""
+    if not isinstance(input_files, (list, tuple)):
+        return None
+    for candidate in input_files:
+        if isinstance(candidate, (str, Path, os.PathLike)) and str(
+            candidate
+        ).lower().endswith(".pdf"):
+            return candidate
+    return None
+
+
 def set_metadata(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     output_file: str | Path,
@@ -757,13 +937,79 @@ def set_metadata(
 ) -> int:
     """Set metadata on a PDF file.
 
-    .. note:: This feature is planned for a future release and is not yet implemented.
+    Only the given fields are modified; everything else (including the
+    remaining metadata) is preserved, then default gaps are filled
+    (Producer, CreationDate) and ModDate is refreshed.
 
     :param input_file: PDF file to modify.
     :param output_file: Path to write the modified PDF to.
-    :param metadata: Dictionary of metadata fields to set.
+    :param metadata: Dictionary of metadata fields to set. Keys are the
+        lowercase field names: title, author, subject, keywords, creator,
+        producer, creationdate, moddate. `keywords` accepts a list (joined
+        with ", ") or a string; dates accept `datetime`, PDF date strings,
+        or ISO dates like '2026-09-04 12:30'.
     :return: Number of pages in the modified PDF.
     """
-    raise NotImplementedError(
-        "Metadata feature is not yet implemented. It is planned for a future release."
-    )
+    normalized = _normalize_metadata(metadata)
+    with pikepdf.open(input_file) as pdf:
+        _fill_metadata_defaults(pdf)
+        for key, value in normalized.items():
+            pdf.docinfo[key] = value
+        pdf.save(output_file)
+        return len(pdf.pages)
+
+
+def get_metadata(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+) -> dict[str, str | datetime | None]:
+    """Read the Info-dictionary metadata of a PDF file.
+
+    :param input_file: PDF file to read metadata from.
+    :return: Dictionary with title, author, subject, keywords, creator, and producer as
+        strings ('' when absent), and creationdate/moddate as timezone-aware datetimes
+        (None when absent, raw string when unparsable).
+    """
+    pdf = PdfDocument(input_file)
+    try:
+        raw = pdf.get_metadata_dict()
+    finally:
+        pdf.close()
+
+    def _date_or_none(field: str) -> datetime | str | None:
+        value = raw.get(field, "")
+        if not value:
+            return None
+        try:
+            return parse_pdf_date(value)
+        except ValueError:
+            return value
+
+    return {
+        "title": raw.get("Title", ""),
+        "author": raw.get("Author", ""),
+        "subject": raw.get("Subject", ""),
+        "keywords": raw.get("Keywords", ""),
+        "creator": raw.get("Creator", ""),
+        "producer": raw.get("Producer", ""),
+        "creationdate": _date_or_none("CreationDate"),
+        "moddate": _date_or_none("ModDate"),
+    }
+
+
+def clear_metadata(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    output_file: str | Path,
+) -> int:
+    """Remove all metadata (Info dictionary and XMP packet) from a PDF file.
+
+    :param input_file: PDF file to clear.
+    :param output_file: Path to write the cleared PDF to.
+    :return: Number of pages in the cleared PDF.
+    """
+    with pikepdf.open(input_file) as pdf:
+        for key in list(pdf.docinfo.keys()):
+            del pdf.docinfo[key]
+        with contextlib.suppress(KeyError, AttributeError):
+            del pdf.Root.Metadata
+        pdf.save(output_file)
+        return len(pdf.pages)

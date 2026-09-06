@@ -99,7 +99,8 @@
               "extract_text",
               "watermark",
               "encrypt",
-              "metadata"
+              "metadata",
+              "clear_metadata"
             ]
           },
           "input": {
@@ -281,11 +282,16 @@
           "author": { "type": "string", "description": "PDF author metadata (used by metadata)" },
           "subject": { "type": "string", "description": "PDF subject metadata (used by metadata)" },
           "keywords": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "PDF keywords metadata (used by metadata)"
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ],
+            "description": "PDF keywords metadata, string or list (used by metadata)"
           },
-          "producer": { "type": "string", "description": "PDF producer metadata (used by metadata)" }
+          "creator": { "type": "string", "description": "PDF creator metadata (used by metadata)" },
+          "producer": { "type": "string", "description": "PDF producer metadata (used by metadata)" },
+          "creationdate": { "type": "string", "description": "PDF creation date metadata (used by metadata)" },
+          "moddate": { "type": "string", "description": "PDF modification date metadata (used by metadata)" }
         }
       }
     }

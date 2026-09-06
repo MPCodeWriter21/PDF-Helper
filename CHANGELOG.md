@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Metadata editing backed by pikepdf: `set_metadata()` (all 8 Info fields),
+  `get_metadata()`, and `clear_metadata()` (wipes Info dictionary and XMP
+  packet); new `metadata` command group (`show`/`edit`/`clear`) and
+  `clear_metadata` recipe operation
+- Automatic default metadata on every file pdf-helper writes: `Producer`
+  (`PDF-Helper <version>`, unless set), `CreationDate` when missing, and a
+  fresh `ModDate`; single-input operations carry the input's metadata over
 - Parameterized recipes: `{input}`/`{output}`/`{name}` placeholders bound
   from the CLI (`--input`, `--output`, repeatable `--defines KEY=VALUE`),
   with an optional `parameters:` declaration for fail-fast validation
@@ -35,7 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Upgraded `log21` 3.3.3 → 3.4.0 (repeatable flags, mutually exclusive args)
+- Upgraded `log21` 3.3.3 → 3.5.0 (repeatable flags, mutex groups, nested
+  command groups)
+- New `pikepdf>=10` dependency (metadata, encryption groundwork, repairs)
 
 [0.5.0]
 -------

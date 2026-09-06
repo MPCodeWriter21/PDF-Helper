@@ -10,10 +10,11 @@ license = {text = "MIT", file = "LICENSE"}
 requires-python = ">=3.10"
 urls = {Repository = "https://gitlab.com/CodeWriter21/pdf-helper", Issues = "https://gitlab.com/CodeWriter21/pdf-helper/-/issues", Homepage = "https://gitlab.com/CodeWriter21/pdf-helper"}
 dependencies = [
-    "log21>=3.4.0",
+    "log21>=3.5.0",
     "pypdfium2>=4.30.0",
     "Pillow>=11.0.0",
     "pyyaml>=6.0.3",
+    "pikepdf>=10",
 ]
 
 [project.optional-dependencies]

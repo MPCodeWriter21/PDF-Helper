@@ -21,7 +21,7 @@ Features
 + [ ] Decrypt a PDF
 + [ ] Extract images from a PDF
 + [ ] Extract links from a PDF
-+ [ ] Set PDF metadata (title, author, etc.)
++ [x] **Set PDF metadata** (title, author, etc.)
 
 If you want any other feature to be added, feel free to open an [issue](https://gitlab.com/CodeWriter21/pdf-helper/-/issues)
 or fork the repo and make a [merge request](https://gitlab.com/CodeWriter21/pdf-helper/-/merge_requests)
@@ -150,6 +150,28 @@ pdf-helper list-fonts arial
 See [`examples/recipes/watermark-showcase.yaml`](examples/recipes) for a recipe
 that chains a text watermark and an image watermark in one run.
 
+### Manage PDF metadata
+
+Read, edit, or clear the metadata of a PDF file:
+
+```bash
+# E.g. Show all set metadata fields (accepts multiple files)
+pdf-helper metadata show my-pdf.pdf other.pdf
+
+# E.g. Set the title and author
+pdf-helper metadata edit my-pdf.pdf tagged.pdf --title "Report" --author "Me"
+
+# E.g. Remove all metadata (Info dictionary and XMP packet)
+pdf-helper metadata clear my-pdf.pdf clean.pdf
+```
+
+Settable fields: `title`, `author`, `subject`, `keywords`, `creator`,
+`producer`, `creationdate`, `moddate`. Dates accept PDF date strings, ISO
+dates (`2026-09-04`, `2026-09-04 12:30`), or datetimes, and `show` prints
+them in ISO format. Every file pdf-helper writes gets
+`Producer` (`PDF-Helper <version>`, unless already set), a `CreationDate`
+if missing, and a fresh `ModDate` automatically.
+
 ### Export text from a PDF
 
 To extract text from a PDF file and export them to text files you can do as follows:
@@ -271,7 +293,8 @@ steps:
 | `extract_text` | Available | Extract text content |
 | `watermark` | Available | Overlay vector text (`text`) or an image (`image`) |
 | `encrypt` | Planned | Password-protect PDF (graceful fallback) |
-| `metadata` | Planned | Set title/author/keywords (graceful fallback) |
+| `metadata` | Available | Set title/author/keywords (+creator/dates) |
+| `clear_metadata` | Available | Remove all metadata (Info + XMP) |
 
 Operations marked *Planned* are not yet implemented — the recipe runner
 logs a warning and copies the input file through, so pipelines don't break.
