@@ -159,3 +159,59 @@ def test_edit_metadata_entry_iso_date(test_pdf: Path, tmp_path: Path) -> None:
     got = get_metadata(out)
     assert got["moddate"] is not None
     assert got["moddate"].isoformat().startswith("2026-09-04")
+
+
+def _write_xmp_only(path: Path) -> None:
+    import pikepdf
+
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as xmp:
+            xmp["dc:title"] = "XMP Title"
+            xmp["dc:creator"] = ["XMP Author"]
+        pdf.save(path)
+
+
+def test_get_metadata_prefers_xmp(test_pdf: Path, tmp_path: Path) -> None:
+    src = tmp_path / "src.pdf"
+    set_metadata(test_pdf, src, {"title": "Info Title"})
+    _write_xmp_only(src)
+    got = get_metadata(src)
+    assert got["title"] == "XMP Title"
+    assert got["author"] == "XMP Author"
+
+
+def test_set_metadata_syncs_xmp(test_pdf: Path, tmp_path: Path) -> None:
+    import pikepdf
+
+    out = tmp_path / "out.pdf"
+    set_metadata(test_pdf, out, {"title": "Synced", "author": "Writer"})
+    with pikepdf.open(out) as pdf, pdf.open_metadata() as xmp:
+        stored = {str(key): xmp[key] for key in list(xmp.keys())}
+    assert stored["{http://purl.org/dc/elements/1.1/}title"] == "Synced"
+    assert list(stored["{http://purl.org/dc/elements/1.1/}creator"]) == ["Writer"]
+    assert stored["{http://ns.adobe.com/pdf/1.3/}Producer"].startswith("PDF-Helper")
+
+
+def test_set_metadata_clears_stale_xmp(test_pdf: Path, tmp_path: Path) -> None:
+    import pikepdf
+
+    src = tmp_path / "src.pdf"
+    set_metadata(test_pdf, src, {"title": "Old"})
+    out = tmp_path / "out.pdf"
+    clear_metadata(src, out)
+    set_metadata(out, tmp_path / "out2.pdf", {"author": "New"})
+    with pikepdf.open(tmp_path / "out2.pdf") as pdf, pdf.open_metadata() as xmp:
+        stored = {str(key) for key in list(xmp.keys())}
+    assert "{http://purl.org/dc/elements/1.1/}title" not in stored
+
+
+def test_clear_metadata_removes_xmp_packet(test_pdf: Path, tmp_path: Path) -> None:
+    import pikepdf
+
+    src = tmp_path / "src.pdf"
+    set_metadata(test_pdf, src, {"title": "T"})
+    _write_xmp_only(src)
+    out = tmp_path / "out.pdf"
+    clear_metadata(src, out)
+    with pikepdf.open(out) as pdf:
+        assert {str(k) for k in pdf.Root} == {"/Pages", "/Type"}

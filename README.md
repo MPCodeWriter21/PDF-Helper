@@ -168,7 +168,9 @@ pdf-helper metadata clear my-pdf.pdf clean.pdf
 Settable fields: `title`, `author`, `subject`, `keywords`, `creator`,
 `producer`, `creationdate`, `moddate`. Dates accept PDF date strings, ISO
 dates (`2026-09-04`, `2026-09-04 12:30`), or datetimes, and `show` prints
-them in ISO format. Every file pdf-helper writes gets
+them in ISO format. Writes keep the XMP packet synchronized with the Info
+dictionary (and `show` prefers XMP values when present). Every file
+pdf-helper writes gets
 `Producer` (`PDF-Helper <version>`, unless already set), a `CreationDate`
 if missing, and a fresh `ModDate` automatically.
 

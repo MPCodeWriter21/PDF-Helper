@@ -12,9 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Metadata editing backed by pikepdf: `set_metadata()` (all 8 Info fields),
-  `get_metadata()`, and `clear_metadata()` (wipes Info dictionary and XMP
-  packet); new `metadata` command group (`show`/`edit`/`clear`) and
-  `clear_metadata` recipe operation
+  `get_metadata()` (datetimes for dates), and `clear_metadata()` (wipes
+  Info dictionary and XMP packet); Info and XMP are kept synchronized on
+  write and merged (XMP wins) on read; new `metadata` command group
+  (`show`/`edit`/`clear`) and `clear_metadata` recipe operation
 - Automatic default metadata on every file pdf-helper writes: `Producer`
   (`PDF-Helper <version>`, unless set), `CreationDate` when missing, and a
   fresh `ModDate`; single-input operations carry the input's metadata over

@@ -776,6 +776,18 @@ METADATA_FIELDS = {
     "moddate": "/ModDate",
 }
 
+#: Lowercase field names mapped to XMP keys for metadata synchronization.
+XMP_FIELDS = {
+    "title": "{http://purl.org/dc/elements/1.1/}title",
+    "author": "{http://purl.org/dc/elements/1.1/}creator",
+    "subject": "{http://purl.org/dc/elements/1.1/}description",
+    "keywords": "{http://ns.adobe.com/pdf/1.3/}Keywords",
+    "creator": "{http://ns.adobe.com/xap/1.0/}CreatorTool",
+    "producer": "{http://ns.adobe.com/pdf/1.3/}Producer",
+    "creationdate": "{http://ns.adobe.com/xap/1.0/}CreateDate",
+    "moddate": "{http://ns.adobe.com/xap/1.0/}ModifyDate",
+}
+
 
 def _pdf_date_now() -> str:
     """Current local time formatted as a PDF date string."""
@@ -799,22 +811,23 @@ def parse_pdf_date(value: str) -> datetime:
     if not match:
         raise ValueError(f"Invalid PDF date string: {value!r}.")
     year, month, day, hour, minute, second, zone = match.groups()
+    if zone is None or zone == "Z":
+        tz = timezone.utc
+    else:
+        sign = 1 if zone[0] == "+" else -1
+        tz = timezone(sign * timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6])))
     try:
-        result = datetime(
+        return datetime(
             int(year),
             int(month or 1),
             int(day or 1),
             int(hour or 0),
             int(minute or 0),
             int(second or 0),
+            tzinfo=tz,
         )
     except ValueError:
         raise ValueError(f"Invalid PDF date string: {value!r}.") from None
-    if zone is None or zone == "Z":
-        return result.replace(tzinfo=timezone.utc)
-    sign = 1 if zone[0] == "+" else -1
-    offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6]))
-    return result.replace(tzinfo=timezone(sign * offset))
 
 
 def parse_metadata_date(value: datetime | str, field: str) -> datetime:
@@ -876,6 +889,48 @@ def _normalize_metadata(metadata: dict) -> dict[str, str]:
             value = _pdf_date(value, field)
         normalized[METADATA_FIELDS[field]] = str(value)
     return normalized
+
+
+def _sync_xmp_metadata(pdf: "pikepdf.Pdf") -> None:
+    """Mirror the Info dictionary into the XMP packet (and vice versa nowhere).
+
+    Every mapped field present and non-empty in Info is written to XMP; fields empty in
+    Info are removed from XMP, so the two stores never disagree. Dates are converted
+    between PDF and ISO formats.
+    """
+    info = {str(key): str(value) for key, value in pdf.docinfo.items()}
+    with pdf.open_metadata(set_pikepdf_as_editor=False) as metadata:
+        present = {str(key) for key in list(metadata.keys())}
+        for field, xkey in XMP_FIELDS.items():
+            raw = info.get(METADATA_FIELDS[field], "")
+            if not raw:
+                if xkey in present:
+                    del metadata[xkey]
+                continue
+            if field == "author":
+                metadata[xkey] = [raw]
+            elif field in ("creationdate", "moddate"):
+                try:
+                    metadata[xkey] = parse_pdf_date(raw).isoformat()
+                except ValueError:
+                    continue
+            else:
+                metadata[xkey] = raw
+
+
+def _read_xmp_metadata(pdf: "pikepdf.Pdf") -> dict[str, object]:
+    """Read XMP metadata into lowercase field names (absent when missing)."""
+    with pdf.open_metadata() as metadata:
+        stored = {str(key): metadata[key] for key in list(metadata.keys())}
+    found: dict[str, object] = {}
+    for field, xkey in XMP_FIELDS.items():
+        if xkey not in stored:
+            continue
+        value = stored[xkey]
+        if isinstance(value, list):
+            value = ", ".join(str(item) for item in value)
+        found[field] = value
+    return found
 
 
 def _fill_metadata_defaults(pdf: "pikepdf.Pdf") -> None:
@@ -955,6 +1010,7 @@ def set_metadata(
         _fill_metadata_defaults(pdf)
         for key, value in normalized.items():
             pdf.docinfo[key] = value
+        _sync_xmp_metadata(pdf)
         pdf.save(output_file)
         return len(pdf.pages)
 
@@ -962,37 +1018,51 @@ def set_metadata(
 def get_metadata(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
 ) -> dict[str, str | datetime | None]:
-    """Read the Info-dictionary metadata of a PDF file.
+    """Read the metadata of a PDF file, merging Info and XMP stores.
+
+    XMP values win when present; otherwise Info values apply.
 
     :param input_file: PDF file to read metadata from.
     :return: Dictionary with title, author, subject, keywords, creator, and producer as
         strings ('' when absent), and creationdate/moddate as timezone-aware datetimes
         (None when absent, raw string when unparsable).
     """
-    pdf = PdfDocument(input_file)
-    try:
-        raw = pdf.get_metadata_dict()
-    finally:
-        pdf.close()
+    with pikepdf.open(input_file) as pdf:
+        info = {str(key): str(value) for key, value in pdf.docinfo.items()}
+        extra = _read_xmp_metadata(pdf)
 
-    def _date_or_none(field: str) -> datetime | str | None:
-        value = raw.get(field, "")
-        if not value:
+    def _text(field: str, info_key: str) -> str:
+        if field in extra and extra[field] not in ("", None):
+            value = extra[field]
+            return value if isinstance(value, str) else str(value)
+        return info.get(info_key, "")
+
+    def _date(field: str, info_key: str) -> datetime | str | None:
+        if field in extra and extra[field] not in ("", None):
+            value = extra[field]
+            if isinstance(value, datetime):
+                return value
+            try:
+                return datetime.fromisoformat(str(value))
+            except ValueError:
+                return str(value)
+        raw = info.get(info_key, "")
+        if not raw:
             return None
         try:
-            return parse_pdf_date(value)
+            return parse_pdf_date(raw)
         except ValueError:
-            return value
+            return raw
 
     return {
-        "title": raw.get("Title", ""),
-        "author": raw.get("Author", ""),
-        "subject": raw.get("Subject", ""),
-        "keywords": raw.get("Keywords", ""),
-        "creator": raw.get("Creator", ""),
-        "producer": raw.get("Producer", ""),
-        "creationdate": _date_or_none("CreationDate"),
-        "moddate": _date_or_none("ModDate"),
+        "title": _text("title", "/Title"),
+        "author": _text("author", "/Author"),
+        "subject": _text("subject", "/Subject"),
+        "keywords": _text("keywords", "/Keywords"),
+        "creator": _text("creator", "/Creator"),
+        "producer": _text("producer", "/Producer"),
+        "creationdate": _date("creationdate", "/CreationDate"),
+        "moddate": _date("moddate", "/ModDate"),
     }
 
 
