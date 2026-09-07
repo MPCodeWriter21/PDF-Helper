@@ -48,7 +48,8 @@ test:
   script:
     - python -m pip install --upgrade pip
     - pip install uv
-    - uv sync --group dev || pip install "pytest>=9.1.1" pyyaml pypdfium2 Pillow log21
+    - uv lock --check
+    - uv sync --group dev || pip install "pytest>=9.1.1" pyyaml pypdfium2 Pillow pikepdf "log21>=3.5.0"
     - uv run pytest -v || python -m pytest -v
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"

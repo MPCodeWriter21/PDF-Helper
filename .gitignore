@@ -91,9 +91,6 @@ Pipfile.lock
 # poetry
 poetry.lock
 
-# UV
-uv.lock
-
 # pdm
 pdm.lock
 .pdm.toml
