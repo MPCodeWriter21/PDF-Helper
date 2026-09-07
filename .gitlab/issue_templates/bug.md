@@ -17,7 +17,7 @@ If applicable, add screenshots to help explain your problem.
 ## Environment (please complete the following information):
 
 - OS: [e.g. Windows]
-- Version [e.g. 0.5.0]
+- Version [e.g. 0.6.0]
 
 ## Additional context
 
