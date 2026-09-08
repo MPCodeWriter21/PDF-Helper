@@ -17,8 +17,8 @@ Features
 + [x] **Extract text**: Export text from a PDF file and optionally save it to a text file
 + [x] **Recipe system**: Chain multiple operations together using YAML recipe files
 + [x] **Add watermark**: Overlay selectable vector text or an image on PDF pages
-+ [ ] Encrypt a PDF
-+ [ ] Decrypt a PDF
++ [x] **Encrypt a PDF** (user/owner passwords, AES-256/128, RC4)
++ [x] **Decrypt a PDF** (user or owner password)
 + [ ] Extract images from a PDF
 + [ ] Extract links from a PDF
 + [x] **Set PDF metadata** (title, author, etc.)
@@ -174,6 +174,32 @@ pdf-helper writes gets
 `Producer` (`PDF-Helper <version>`, unless already set), a `CreationDate`
 if missing, and a fresh `ModDate` automatically.
 
+### Encrypt and decrypt PDFs
+
+Protect a PDF with a password, or remove the protection again:
+
+```bash
+# E.g. Require a password to open the file
+pdf-helper encrypt my-pdf.pdf secure.pdf --password s3cret
+
+# E.g. Acrobat-style lock: anyone may open, only the owner may edit
+pdf-helper encrypt my-pdf.pdf secure.pdf --password "" --owner-password admin
+
+# E.g. Decrypt with either password
+pdf-helper decrypt secure.pdf open.pdf --password s3cret
+```
+
+The user password opens the file; the owner password (defaults to the user
+password) additionally grants full control. Passwords can also come from the
+`PDF_HELPER_PASSWORD` / `PDF_HELPER_OWNER_PASSWORD` environment variables,
+and are never echoed back. Algorithms: `AES-256` (default), `AES-128`, `RC4`
+(recipes additionally support per-operation `permissions`).
+
+Every command that reads PDFs accepts `--password` (or `PDF_HELPER_PASSWORD`)
+for encrypted inputs — including `metadata edit`/`clear`, `watermark`,
+`extract-text`, and friends. In recipes, add a `password:` key (plain value
+or `{input: name}` reference) to any step that opens an encrypted file.
+
 ### Export text from a PDF
 
 To extract text from a PDF file and export them to text files you can do as follows:
@@ -294,7 +320,8 @@ steps:
 | `pdf_to_image` | Available | Render pages as PNG images |
 | `extract_text` | Available | Extract text content |
 | `watermark` | Available | Overlay vector text (`text`) or an image (`image`) |
-| `encrypt` | Planned | Password-protect PDF (graceful fallback) |
+| `encrypt` | Available | Password-protect PDF (AES-256/128, RC4) |
+| `decrypt` | Available | Remove password protection |
 | `metadata` | Available | Set title/author/keywords (+creator/dates) |
 | `clear_metadata` | Available | Remove all metadata (Info + XMP) |
 

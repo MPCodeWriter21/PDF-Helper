@@ -2,13 +2,13 @@
 
 import os
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import yaml
 import pytest
-from pypdfium2 import PdfDocument
+from pypdfium2 import PdfDocument, PdfiumError
 
-from pdf_helper import get_metadata, set_metadata
+from pdf_helper import encrypt_pdf, get_metadata, set_metadata
 from tests.conftest import make_recipe
 from pdf_helper.recipe import (
     OPERATIONS,
@@ -18,6 +18,7 @@ from pdf_helper.recipe import (
     run_recipe,
     _handle_split,
     _handle_bundle,
+    _handle_decrypt,
     _handle_encrypt,
     _handle_metadata,
     _handle_to_image,
@@ -307,7 +308,7 @@ def test_handle_remove_pages_delegates() -> None:
     step = {"input": "in.pdf", "pages_to_remove": [2, 4], "output": "out.pdf"}
     with patch("pdf_helper.recipe._remove_pages") as mock:
         result = _handle_remove_pages(ctx, step)
-    mock.assert_called_once_with("in.pdf", [2, 4], "out.pdf")
+    mock.assert_called_once_with("in.pdf", [2, 4], "out.pdf", None)
     assert result == "out.pdf"
 
 
@@ -341,7 +342,7 @@ def test_handle_to_image(tmp_path: Path) -> None:
     with patch("pdf_helper.recipe._pdf_to_image") as mock:
         _handle_to_image(ctx, step)
     mock.assert_called_once_with(
-        str(tmp_path / "in.pdf"), str(tmp_path / "imgs"), [1, 2, 3], 3
+        str(tmp_path / "in.pdf"), str(tmp_path / "imgs"), [1, 2, 3], 3, None
     )
 
 
@@ -360,7 +361,7 @@ def test_handle_extract_text(tmp_path: Path) -> None:
     }
     with patch("pdf_helper.recipe._extract_text", return_value="hello") as mock:
         _handle_extract_text(ctx, step)
-    mock.assert_called_once_with(str(tmp_path / "in.pdf"), [1, 2], 100, True)
+    mock.assert_called_once_with(str(tmp_path / "in.pdf"), [1, 2], 100, True, None)
     assert (tmp_path / "out.txt").read_text() == "hello"
 
 
@@ -392,6 +393,7 @@ def test_handle_watermark_text_delegates(tmp_path: Path) -> None:
         image_scale=1.0,
         pages=None,
         font=None,
+        password=None,
     )
     assert result == "out.pdf"
 
@@ -419,6 +421,7 @@ def test_handle_watermark_image_pages(tmp_path: Path) -> None:
         image_scale=0.5,
         pages=[1, 2, 3],
         font=None,
+        password=None,
     )
 
 
@@ -455,22 +458,58 @@ def test_handle_watermark_font_delegates(tmp_path: Path) -> None:
         image_scale=1.0,
         pages=None,
         font="Arial",
+        password=None,
     )
 
 
-@patch("pdf_helper.recipe._encrypt_pdf", side_effect=NotImplementedError)
-def test_handle_encrypt_fallback(mock_func: MagicMock, tmp_path: Path) -> None:
-    src = tmp_path / "in.pdf"
-    src.write_text("pdf data")
+def test_handle_encrypt_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
     step = {
-        "input": str(src),
+        "input": "in.pdf",
         "password": "secret",
-        "output": str(tmp_path / "out.pdf"),
+        "owner_password": "owner",
+        "algorithm": "AES-128",
+        "permissions": {"printing": False},
+        "output": "out.pdf",
     }
+    with patch("pdf_helper.recipe._encrypt_pdf") as mock:
+        result = _handle_encrypt(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf", "out.pdf", "secret", "owner", "AES-128", {"printing": False}, None
+    )
+    assert result == "out.pdf"
+
+
+def test_handle_encrypt_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    out = tmp_path / "out.pdf"
+    step = {"input": str(test_pdf), "password": "secret", "output": str(out)}
     result = _handle_encrypt(ctx, step)
-    assert result == str(tmp_path / "out.pdf")
-    assert (tmp_path / "out.pdf").read_text() == "pdf data"
+    assert result == str(out)
+    with pytest.raises(PdfiumError):
+        PdfDocument(str(out))
+
+
+def test_handle_decrypt_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {"input": "in.pdf", "password": "secret", "output": "out.pdf"}
+    with patch("pdf_helper.recipe._decrypt_pdf") as mock:
+        result = _handle_decrypt(ctx, step)
+    mock.assert_called_once_with("in.pdf", "out.pdf", "secret")
+    assert result == "out.pdf"
+
+
+def test_handle_decrypt_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    src = tmp_path / "src.pdf"
+    encrypt_pdf(test_pdf, src, "secret")
+    out = tmp_path / "out.pdf"
+    step = {"input": str(src), "password": "secret", "output": str(out)}
+    result = _handle_decrypt(ctx, step)
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    reader.close()
 
 
 def test_handle_metadata_delegates(tmp_path: Path) -> None:
@@ -489,6 +528,7 @@ def test_handle_metadata_delegates(tmp_path: Path) -> None:
         "in.pdf",
         "out.pdf",
         {"title": "Test", "author": "Me", "keywords": ["a", "b"], "creator": "Tool"},
+        None,
     )
     assert result == "out.pdf"
 
@@ -513,6 +553,39 @@ def test_handle_clear_metadata_integration(test_pdf: Path, tmp_path: Path) -> No
     assert all(value in ("", None) for value in get_metadata(str(out)).values())
 
 
+def test_handle_metadata_with_password_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "title": "Test",
+        "password": "secret",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._set_metadata") as mock:
+        _handle_metadata(ctx, step)
+    mock.assert_called_once_with("in.pdf", "out.pdf", {"title": "Test"}, "secret")
+
+
+def test_encrypted_input_end_to_end(test_pdf: Path, tmp_path: Path) -> None:
+    from pdf_helper import encrypt_pdf
+
+    ctx = Context({"steps": []})
+    enc = tmp_path / "enc.pdf"
+    encrypt_pdf(test_pdf, enc, "secret")
+    out = tmp_path / "out.pdf"
+    step = {
+        "input": str(enc),
+        "password": "secret",
+        "pages_to_remove": [1],
+        "output": str(out),
+    }
+    result = _handle_remove_pages(ctx, step)
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    assert len(reader) == 4
+    reader.close()
+
+
 # OPERATIONS registry
 
 
@@ -525,6 +598,7 @@ def test_all_operations_registered() -> None:
         "extract_text",
         "watermark",
         "encrypt",
+        "decrypt",
         "metadata",
         "clear_metadata",
     }

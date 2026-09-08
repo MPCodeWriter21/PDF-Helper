@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
+name: "Public and Confidential Copies"
+description: >
+  Produces two copies of the input PDF from a single run:
+  1. A watermarked preview anyone may open, but only the owner may modify.
+  2. A confidential copy with no watermark that requires a password to open.
+  Run it with:
+  pdf-helper run-recipe public-and-confidential.yaml --input document.pdf
+  Passwords come from PDF_USER_PASSWORD / PDF_OWNER_PASSWORD or prompts.
+version: "1.0"
+parameters:
+  - input
+  - preview_output: "{input.stem}-preview.pdf"
+  - confidential_output: "{input.stem}-confidential.pdf"
+
+inputs:
+  user_password:
+    env: PDF_USER_PASSWORD
+    prompt: "Enter viewing password for the confidential copy"
+  owner_password:
+    env: PDF_OWNER_PASSWORD
+    prompt: "Enter owner password"
+
+settings:
+  temp_dir: "./.recipe-tmp"
+  cleanup_temp: true
+
+steps:
+  - id: stamp
+    operation: watermark
+    input: "{input}"
+    text: "PREVIEW"
+    position: center
+    opacity: 0.15
+    rotation: 45.0
+    output: "{temp_dir}/preview.pdf"
+
+  - id: public_copy
+    operation: encrypt
+    input:
+      step: stamp
+    password: ""
+    owner_password:
+      input: owner_password
+    permissions:
+      printing: true
+      copying: true
+      modifying: false
+    output: "{preview_output}"
+
+  - id: confidential_copy
+    operation: encrypt
+    input: "{input}"
+    password:
+      input: user_password
+    output: "{confidential_output}"

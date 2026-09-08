@@ -13,6 +13,7 @@ from pypdfium2 import PdfImage, PdfBitmap, PdfDocument
 from . import (
     bundle as _bundle,
     split_pdf as _split_pdf,
+    decrypt_pdf as _decrypt_pdf,
     encrypt_pdf as _encrypt_pdf,
     extract_text as _extract_text,
     pdf_to_image as _pdf_to_image,
@@ -250,6 +251,7 @@ class Context:
 def _handle_bundle(ctx: Context, step: dict) -> str:
     inputs = step.get("inputs", [])
     output = ctx.resolve(step["output"])
+    password = ctx.resolve(step.get("password"))
     ctx.ensure_parent(output)
 
     has_page_selection = any(isinstance(s, dict) and "pages" in s for s in inputs)
@@ -257,7 +259,7 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
     if not has_page_selection:
         resolved = [ctx.resolve(s) for s in inputs]
         log21.info(f"Bundling {len(resolved)} files...")
-        _bundle(resolved, output)
+        _bundle(resolved, output, password)
         return output
 
     writer = PdfDocument.new()
@@ -265,7 +267,7 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
         if isinstance(spec, str):
             path = ctx.resolve(spec)
             log21.info(f"Adding '{path}' (all pages)...")
-            _import_into_writer(writer, path)
+            _import_into_writer(writer, path, password)
         elif isinstance(spec, dict):
             path = ctx.resolve(spec["path"])
             pages_spec = spec.get("pages")
@@ -277,13 +279,13 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
                 else:
                     pages = list(pages_spec)
                 log21.info(f"Adding '{path}' pages {pages}...")
-                reader = PdfDocument(path)
+                reader = PdfDocument(path, password)
                 pages_zero = [p - 1 for p in normalize_page_numbers(pages, len(reader))]
                 writer.import_pages(reader, pages_zero)
                 reader.close()
             else:
                 log21.info(f"Adding '{path}'...")
-                _import_into_writer(writer, path)
+                _import_into_writer(writer, path, password)
         else:
             raise RecipeError(f"Invalid bundle input: {spec}")
 
@@ -294,9 +296,11 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
     return output
 
 
-def _import_into_writer(writer: PdfDocument, path: str) -> None:
+def _import_into_writer(
+    writer: PdfDocument, path: str, password: str | None = None
+) -> None:
     if str(path).lower().endswith(".pdf"):
-        reader = PdfDocument(path)
+        reader = PdfDocument(path, password)
         writer.import_pages(reader)
         reader.close()
     else:
@@ -321,11 +325,12 @@ def _handle_remove_pages(ctx: Context, step: dict) -> str:
     input_file = ctx.resolve(step["input"])
     pages = step.get("pages_to_remove", [])
     output = ctx.resolve(step["output"])
+    password = ctx.resolve(step.get("password"))
     ctx.ensure_parent(output)
     if isinstance(pages, str):
         pages = parse_pages(pages)
     log21.info(f"Removing pages {pages} from '{input_file}'...")
-    _remove_pages(input_file, pages, output)
+    _remove_pages(input_file, pages, output, password)
     return output
 
 
@@ -334,10 +339,11 @@ def _handle_split(ctx: Context, step: dict) -> str:
     output_dir = ctx.resolve(step.get("output_dir", "."))
     prefix = step.get("output_prefix", "")
     split_points = step.get("split_points")
+    password = ctx.resolve(step.get("password"))
 
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     log21.info(f"Splitting '{input_file}'...")
-    _split_pdf(input_file, output_dir, split_points)
+    _split_pdf(input_file, output_dir, split_points, password)
 
     if prefix:
         out = Path(output_dir)
@@ -354,12 +360,13 @@ def _handle_to_image(ctx: Context, step: dict) -> str:
     output = ctx.resolve(step["output"])
     pages = step.get("pages")
     scale = step.get("scale", 2)
+    password = ctx.resolve(step.get("password"))
 
     pages_parsed = parse_pages(pages) if isinstance(pages, str) else pages
 
     Path(output).mkdir(parents=True, exist_ok=True)
     log21.info(f"Converting '{input_file}' to images...")
-    _pdf_to_image(input_file, output, pages_parsed, scale)
+    _pdf_to_image(input_file, output, pages_parsed, scale, password)
     return str(output)
 
 
@@ -369,12 +376,13 @@ def _handle_extract_text(ctx: Context, step: dict) -> str:
     pages = step.get("pages")
     max_chars = step.get("max_characters", -1)
     reverse = step.get("reverse_lines", False)
+    password = ctx.resolve(step.get("password"))
 
     pages_parsed = parse_pages(pages) if isinstance(pages, str) else pages
 
     ctx.ensure_parent(output)
     log21.info(f"Extracting text from '{input_file}'...")
-    text = _extract_text(input_file, pages_parsed, max_chars, reverse)
+    text = _extract_text(input_file, pages_parsed, max_chars, reverse, password)
     with open(output, "w", encoding="utf-8") as f:
         f.write(text)
     return str(output)
@@ -398,6 +406,7 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
     font = step.get("font")
     if font is not None:
         font = ctx.resolve(font)
+    password = ctx.resolve(step.get("password"))
 
     ctx.ensure_parent(output)
     log21.info(f"Adding watermark to '{input_file}'...")
@@ -413,6 +422,7 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
         image_scale=image_scale,
         pages=pages,
         font=font,
+        password=password,
     )
     return str(output)
 
@@ -421,15 +431,37 @@ def _handle_encrypt(ctx: Context, step: dict) -> str:
     input_file = ctx.resolve(step["input"])
     output = ctx.resolve(step["output"])
     password = ctx.resolve(step.get("password", ""))
+    owner_password = step.get("owner_password")
+    if owner_password is not None:
+        owner_password = ctx.resolve(owner_password)
     algorithm = step.get("algorithm", "AES-256")
+    permissions = step.get("permissions")
+    input_password = step.get("input_password")
+    if input_password is not None:
+        input_password = ctx.resolve(input_password)
 
     ctx.ensure_parent(output)
     log21.info(f"Encrypting '{input_file}'...")
-    try:
-        _encrypt_pdf(input_file, output, password, algorithm)
-    except NotImplementedError:
-        log21.warning("Encryption is not yet implemented; copying input as-is.")
-        shutil.copy2(input_file, output)
+    _encrypt_pdf(
+        input_file,
+        output,
+        password,
+        owner_password,
+        algorithm,
+        permissions,
+        input_password,
+    )
+    return str(output)
+
+
+def _handle_decrypt(ctx: Context, step: dict) -> str:
+    input_file = ctx.resolve(step["input"])
+    output = ctx.resolve(step["output"])
+    password = ctx.resolve(step.get("password", ""))
+
+    ctx.ensure_parent(output)
+    log21.info(f"Decrypting '{input_file}'...")
+    _decrypt_pdf(input_file, output, password)
     return str(output)
 
 
@@ -453,7 +485,7 @@ def _handle_metadata(ctx: Context, step: dict) -> str:
 
     ctx.ensure_parent(output)
     log21.info(f"Setting metadata on '{input_file}'...")
-    _set_metadata(input_file, output, meta)
+    _set_metadata(input_file, output, meta, ctx.resolve(step.get("password")))
     return str(output)
 
 
@@ -463,7 +495,7 @@ def _handle_clear_metadata(ctx: Context, step: dict) -> str:
 
     ctx.ensure_parent(output)
     log21.info(f"Clearing metadata on '{input_file}'...")
-    _clear_metadata(input_file, output)
+    _clear_metadata(input_file, output, ctx.resolve(step.get("password")))
     return str(output)
 
 
@@ -477,6 +509,7 @@ OPERATIONS = {
     "extract_text": _handle_extract_text,
     "watermark": _handle_watermark,
     "encrypt": _handle_encrypt,
+    "decrypt": _handle_decrypt,
     "metadata": _handle_metadata,
     "clear_metadata": _handle_clear_metadata,
 }

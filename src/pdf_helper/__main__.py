@@ -11,11 +11,14 @@ from collections.abc import Sequence
 
 import log21
 from log21.colors import RED, GREEN, RESET
+from log21.helper_types import Secret
 
 from . import (
     bundle,
     split_pdf,
     list_fonts,
+    decrypt_pdf,
+    encrypt_pdf,
     extract_text,
     get_metadata,
     pdf_to_image,
@@ -30,11 +33,17 @@ from .templates import get_template, list_templates
 
 # yapf: ensable
 
+PASSWORD_ENV = "PDF_HELPER_PASSWORD"
+OWNER_PASSWORD_ENV = "PDF_HELPER_OWNER_PASSWORD"
+PasswordSecret = Secret[str, PASSWORD_ENV, False]
+OwnerPasswordSecret = Secret[str, OWNER_PASSWORD_ENV, False]
+
 
 def bundle_entry_point(
     input_paths: Sequence[Path],
     output_path: Path,
     /,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -42,6 +51,7 @@ def bundle_entry_point(
 
     :param input_paths: List of files to bundle. Can be PDF or image files.
     :param output_path: Path to write bundled PDF file to.
+    :param password: Password for encrypted PDF inputs (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -64,8 +74,11 @@ def bundle_entry_point(
 
     log21.info(f'Bundling {len(input_paths)} files to {output_path}...')
     try:
-        with open(output_path, 'wb') as output_file:
-            bundle(input_paths, output_file)
+        bundle(
+            input_paths,
+            output_path,
+            password.value if password is not None else None,
+        )
     except PermissionError:
         log21.critical(
             f'Cannot write to output file `{output_path}`.\n'
@@ -80,6 +93,7 @@ def remove_pages_entry_point(
     output_path: Path,
     pages_to_remove: str,
     /,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -89,6 +103,7 @@ def remove_pages_entry_point(
     :param output_path: Path to write PDF file to.
     :param pages_to_remove: Comma-separated list of pages to remove.
         Example: '1:5,7,9:11' (negative numbers count back from the last page)
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -117,14 +132,16 @@ def remove_pages_entry_point(
         ) + f' {pages_to_remove_[-1]} from `{input_path}`'
     )
     try:
-        with open(output_path, 'wb') as output_file:
-            number_of_removed_pages = remove_pages(
-                input_path, pages_to_remove_, output_file
-            )
-            log21.info(
-                f'Removed {number_of_removed_pages} page' +
-                ('s' if number_of_removed_pages > 1 else '') + '!'
-            )
+        number_of_removed_pages = remove_pages(
+            input_path,
+            pages_to_remove_,
+            output_path,
+            password.value if password is not None else None,
+        )
+        log21.info(
+            f'Removed {number_of_removed_pages} page' +
+            ('s' if number_of_removed_pages > 1 else '') + '!'
+        )
     except PermissionError:
         log21.critical(
             f'Cannot write to output file `{output_path}`.\n'
@@ -140,6 +157,7 @@ def pdf_to_image_entry_point(
     /,
     pages_to_convert: str | None = None,
     scale: int = 2,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -150,6 +168,7 @@ def pdf_to_image_entry_point(
     :param pages_to_convert: Comma-separated list of pages to convert.
         Example: '1:5,7,9:11' (negative numbers count back from the last page)
     :param scale: Scale of each image.
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output directory.
     :param verbose: Print verbose output.
     """
@@ -190,7 +209,13 @@ def pdf_to_image_entry_point(
     else:
         log21.info(f'Converting `{input_path}` to images...')
 
-    pdf_to_image(input_path, output_directory, pages_to_convert_, scale)
+    pdf_to_image(
+        input_path,
+        output_directory,
+        pages_to_convert_,
+        scale,
+        password.value if password is not None else None,
+    )
     log21.info('\rDone!')
 
 
@@ -202,6 +227,7 @@ def extract_text_entry_point(
     max_number_of_characters: int = -1,
     characters_to_split: int = 0,
     reverse_lines: bool = False,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -216,6 +242,7 @@ def extract_text_entry_point(
     :param characters_to_split: Create a new file if the number of characters in the
         extracted text exceeds this value.
     :param reverse_lines: Reverse the characters in each line (Useful for Persian text)
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -245,7 +272,11 @@ def extract_text_entry_point(
 
     try:
         text = extract_text(
-            input_path, pages_to_extract_from_, max_number_of_characters, reverse_lines
+            input_path,
+            pages_to_extract_from_,
+            max_number_of_characters,
+            reverse_lines,
+            password.value if password is not None else None,
         )
     except ValueError as e:
         log21.critical(str(e))
@@ -276,6 +307,7 @@ def split_pdf_entry_point(
     output_directory: Path,
     /,
     split_points: str | None = None,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -284,6 +316,7 @@ def split_pdf_entry_point(
     :param input_path: Path to PDF file to split.
     :param output_directory: Path to directory to write split files to.
     :param split_points: Comma-separated list of pages to split. Example: '5,7,9'
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output directory.
     :param verbose: Print verbose output.
     """
@@ -309,7 +342,12 @@ def split_pdf_entry_point(
 
     log21.info(f'Splitting `{input_path}`...')
     try:
-        number_of_pdfs = split_pdf(input_path, output_directory, split_points_)
+        number_of_pdfs = split_pdf(
+            input_path,
+            output_directory,
+            split_points_,
+            password.value if password is not None else None,
+        )
     except PermissionError as e:
         log21.critical(str(e))
         sys.exit(1)
@@ -330,6 +368,7 @@ def watermark_pdf_entry_point(
     image_scale: float = 0.5,
     pages: str | None = None,
     font: str | None = None,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -354,6 +393,7 @@ def watermark_pdf_entry_point(
         Example: '1:5,7,9:11' (negative numbers count back from the last page). All pages when omitted.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Arial'. Built-in Helvetica when omitted.
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -382,7 +422,8 @@ def watermark_pdf_entry_point(
         number_of_pages = watermark_pdf(
             input_path, output_path, watermark_text, position, font_size, opacity,
             rotation, watermark_image=watermark_image, image_scale=image_scale,
-            pages=pages_, font=font
+            pages=pages_, font=font,
+            password=password.value if password is not None else None,
         )
         log21.info(
             f'Added watermark to {number_of_pages} page' +
@@ -524,6 +565,7 @@ def generate_recipe_entry_point(
     template_name: str | None = None,
     output_path: Path | None = None,
     /,
+    force: bool = False,
     verbose: bool = False
 ) -> None:
     """Generate a template recipe file.
@@ -534,6 +576,7 @@ def generate_recipe_entry_point(
 
     :param template_name: Name of the template to generate.
     :param output_path: Path to write the generated recipe to.
+    :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
     if verbose:
@@ -566,7 +609,7 @@ def generate_recipe_entry_point(
     if output_path is None:
         print(yaml_content)
     else:
-        if output_path.exists():
+        if output_path.exists() and not force:
             log21.critical(f'Output file `{output_path}` already exists. '
                            'Use --force to overwrite.')
             sys.exit(1)
@@ -577,11 +620,13 @@ def generate_recipe_entry_point(
 def show_metadata_entry_point(
     input_paths: Sequence[Path],
     /,
+    password: PasswordSecret | None = None,
     verbose: bool = False
 ) -> None:
     """Show the metadata of one or more PDF files.
 
     :param input_paths: Paths to the PDF files to inspect.
+    :param password: Password for encrypted PDF inputs (or PDF_HELPER_PASSWORD).
     :param verbose: Print verbose output.
     """
     if verbose:
@@ -597,7 +642,9 @@ def show_metadata_entry_point(
             print()
         print(f'{input_path}:')
         try:
-            metadata = get_metadata(input_path)
+            metadata = get_metadata(
+                input_path, password.value if password is not None else None
+            )
         except (ValueError, RuntimeError) as e:
             log21.error(str(e))
             failed = True
@@ -632,6 +679,7 @@ def edit_metadata_entry_point(
     producer: str | None = None,
     creation_date: str | None = None,
     modification_date: str | None = None,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -649,6 +697,7 @@ def edit_metadata_entry_point(
     :param producer: Producer to set.
     :param creation_date: Creation date to set (PDF date string).
     :param modification_date: Modification date to set (PDF date string).
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -683,7 +732,12 @@ def edit_metadata_entry_point(
         sys.exit(1)
     log21.info(f'Setting metadata on `{input_path}`...')
     try:
-        number_of_pages = set_metadata(input_path, output_path, metadata)
+        number_of_pages = set_metadata(
+            input_path,
+            output_path,
+            metadata,
+            password.value if password is not None else None,
+        )
         log21.info(f'Set metadata on {number_of_pages} page(s).')
     except PermissionError:
         log21.critical(
@@ -701,6 +755,7 @@ def clear_metadata_entry_point(
     input_path: Path,
     output_path: Path,
     /,
+    password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
 ) -> None:
@@ -708,6 +763,7 @@ def clear_metadata_entry_point(
 
     :param input_path: Path to PDF file to clear.
     :param output_path: Path to write the cleared PDF file to.
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -725,8 +781,124 @@ def clear_metadata_entry_point(
 
     log21.info(f'Clearing metadata on `{input_path}`...')
     try:
-        number_of_pages = clear_metadata(input_path, output_path)
+        number_of_pages = clear_metadata(
+            input_path,
+            output_path,
+            password.value if password is not None else None,
+        )
         log21.info(f'Cleared metadata on {number_of_pages} page(s).')
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
+def encrypt_entry_point(
+    input_path: Path,
+    output_path: Path,
+    /,
+    password: PasswordSecret | None = None,
+    owner_password: OwnerPasswordSecret | None = None,
+    algorithm: str = 'AES-256',
+    input_password: Secret[str, None, False] | None = None,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Encrypt a PDF file with a password.
+
+    The user password opens the file; the owner password (defaults to the user password)
+    additionally grants full control, e.g. lifting editing restrictions in Acrobat-style
+    readers.
+
+    :param input_path: Path to PDF file to encrypt.
+    :param output_path: Path to write encrypted PDF file to.
+    :param password: User password (or PDF_HELPER_PASSWORD).
+    :param owner_password: Owner password (or PDF_HELPER_OWNER_PASSWORD).
+    :param algorithm: One of AES-256, AES-128, RC4.
+    :param input_password: Password if the input file itself is encrypted (flag only, no
+        environment fallback).
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    user_password = password.value if password is not None else None
+    if not user_password:
+        log21.critical('Provide a password with --password or PDF_HELPER_PASSWORD.')
+        sys.exit(1)
+    owner = owner_password.value if owner_password is not None else None
+    input_pw = input_password.value if input_password is not None else None
+    log21.info(f'Encrypting `{input_path}`...')
+    try:
+        number_of_pages = encrypt_pdf(
+            input_path, output_path, user_password, owner, algorithm,
+            input_password=input_pw,
+        )
+        log21.info(f'Encrypted {number_of_pages} page(s).')
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
+def decrypt_entry_point(
+    input_path: Path,
+    output_path: Path,
+    /,
+    password: PasswordSecret | None = None,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Decrypt a PDF file with its user or owner password.
+
+    :param input_path: Path to encrypted PDF file to decrypt.
+    :param output_path: Path to write decrypted PDF file to.
+    :param password: User or owner password (or PDF_HELPER_PASSWORD).
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    user_password = password.value if password is not None else None
+    if not user_password:
+        log21.critical('Provide a password with --password or PDF_HELPER_PASSWORD.')
+        sys.exit(1)
+    log21.info(f'Decrypting `{input_path}`...')
+    try:
+        number_of_pages = decrypt_pdf(input_path, output_path, user_password)
+        log21.info(f'Decrypted {number_of_pages} page(s).')
     except PermissionError:
         log21.critical(
             f'Cannot write to output file `{output_path}`.\n'
@@ -756,6 +928,8 @@ def main() -> None:
                 'split': split_pdf_entry_point,
                 'run-recipe': run_recipe_entry_point,
                 'generate-recipe': generate_recipe_entry_point,
+                'encrypt': encrypt_entry_point,
+                'decrypt': decrypt_entry_point,
                 'metadata': {
                     'show': show_metadata_entry_point,
                     'clear': clear_metadata_entry_point,
@@ -769,7 +943,11 @@ def main() -> None:
                         'required': True,
                     }
                 ]
-            }
+            },
+            common={
+                'force': False,
+                'verbose': False,
+            },
         )
     except KeyboardInterrupt:
         log21.critical('\nKeyboardInterrupt: Exiting...')

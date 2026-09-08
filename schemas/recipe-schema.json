@@ -99,6 +99,7 @@
               "extract_text",
               "watermark",
               "encrypt",
+              "decrypt",
               "metadata",
               "clear_metadata"
             ]
@@ -261,12 +262,48 @@
                 "additionalProperties": false
               }
             ],
-            "description": "Encryption password (used by encrypt)"
+            "description": "Password for encryption, decryption, or opening encrypted inputs (used by encrypt, decrypt, and any operation reading encrypted files; accepts a named {input: ...} reference)"
           },
           "algorithm": {
             "type": "string",
-            "description": "Encryption algorithm (used by encrypt)",
+            "description": "Encryption algorithm: AES-256, AES-128, or RC4 (used by encrypt)",
             "default": "AES-256"
+          },
+          "owner_password": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "description": "Reference a named input for the owner password",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Name of the input to use as owner password"
+                  }
+                },
+                "required": ["input"],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Owner password with full control; defaults to the user password (used by encrypt)"
+          },
+          "input_password": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "description": "Reference a named input for the input password",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Name of the input to use as input password"
+                  }
+                },
+                "required": ["input"],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Password for opening an encrypted input file (used by encrypt)"
           },
           "permissions": {
             "type": "object",

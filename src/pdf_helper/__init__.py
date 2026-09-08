@@ -24,6 +24,7 @@ __version__ = "0.6.0"
 __all__ = [
     "bundle",
     "clear_metadata",
+    "decrypt_pdf",
     "encrypt_pdf",
     "extract_text",
     "get_metadata",
@@ -43,12 +44,14 @@ __all__ = [
 def bundle(
     input_files: Sequence[str | bytes | Path | os.PathLike[str] | io.BytesIO],
     output_stream: str | Path | io.BytesIO | io.BufferedWriter,
+    password: str | None = None,
 ) -> int:
     """Bundle multiple files together.
 
     :param input_files: List of files to bundle together. Each file can be a PDF or an
         image. Supported image formats are those supported by Pillow.
     :param output_stream: Output stream to write to.
+    :param password: Password for encrypted PDF inputs (same for all files).
     :return: Number of pages in the bundled PDF.
     """
     writer = PdfDocument.new()
@@ -56,7 +59,7 @@ def bundle(
         log21.info(f"Adding {input_file}...")
         if isinstance(input_file, (str, bytes, Path, os.PathLike)):
             if str(input_file).lower().endswith(".pdf"):
-                reader = PdfDocument(input_file)
+                reader = _open_pdfium(input_file, password)
                 writer.import_pages(reader)
                 reader.close()
             else:
@@ -75,7 +78,7 @@ def bundle(
                 image.close()
         elif isinstance(input_file, io.BytesIO):
             try:
-                reader = PdfDocument(input_file)
+                reader = _open_pdfium(input_file, password)
                 writer.import_pages(reader)
             except Exception:  # noqa: BLE001 -- input may be image bytes, not a PDF
                 image = Image.open(input_file)
@@ -95,27 +98,29 @@ def bundle(
             # Public API historically raises ValueError here; keep it.
             raise ValueError(f"Unsupported input file type: {type(input_file)}")  # noqa: TRY004
     writer.save(output_stream)
-    _stamp_output_metadata(output_stream, _first_pdf_input(input_files))
+    _stamp_output_metadata(output_stream, _first_pdf_input(input_files), password)
     return len(writer)
 
 
 def merge_pdfs(
     input_files: Sequence[str | Path | io.TextIOWrapper],
     output_stream: str | Path | io.BytesIO | io.BufferedWriter,
+    password: str | None = None,
 ) -> int:
     """Merge PDF files.
 
     :param input_files: List of PDF files to concatenate.
     :param output_stream: Output stream to write to.
+    :param password: Password for encrypted PDF inputs (same for all files).
     :return: Number of pages of the merged PDF.
     """
     writer = PdfDocument.new()
     for input_file in input_files:
         log21.info(f"Adding {input_file}...")
-        reader = PdfDocument(input_file)
+        reader = _open_pdfium(input_file, password)
         writer.import_pages(reader)
     writer.save(output_stream)
-    _stamp_output_metadata(output_stream, _first_pdf_input(input_files))
+    _stamp_output_metadata(output_stream, _first_pdf_input(input_files), password)
     return len(writer)
 
 
@@ -159,6 +164,7 @@ def remove_pages(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     pages_to_remove: Collection[int],
     output_stream: str | Path | io.BytesIO | io.BufferedWriter,
+    password: str | None = None,
 ) -> int:
     """Remove pages from a PDF file.
 
@@ -166,10 +172,11 @@ def remove_pages(
     :param pages_to_remove: List of pages to remove. A one based collection of indices;
         negative numbers count back from the last page.
     :param output_stream: Output stream to write to.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages removed.
     """
     writer = PdfDocument.new()
-    reader = PdfDocument(input_file)
+    reader = _open_pdfium(input_file, password)
     pages_to_remove = tuple(
         i - 1 for i in normalize_page_numbers(pages_to_remove, len(reader))
     )
@@ -179,7 +186,7 @@ def remove_pages(
     writer.close()
     pages_removed = len(reader) - len(pages_to_add)
     reader.close()
-    _stamp_output_metadata(output_stream, input_file)
+    _stamp_output_metadata(output_stream, input_file, password)
     return pages_removed
 
 
@@ -188,12 +195,14 @@ def pdf_to_image(
     output_directory: str | Path,
     pages_to_convert: Collection[int] | None = None,
     scale: int = 2,
+    password: str | None = None,
 ) -> int:
     """Convert a PDF file to a series of images.
 
     :param input_file: PDF file to convert.
     :param output_directory: Directory to write images to.
     :param scale: Scale of each image.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages converted to image
     """
     if isinstance(input_file, str):
@@ -203,7 +212,7 @@ def pdf_to_image(
     if not output_directory.exists():
         output_directory.mkdir(parents=True)
 
-    pdf = pdfium.PdfDocument(input_file)
+    pdf = _open_pdfium(input_file, password)
     name = input_file.name.rsplit(".", maxsplit=1)[0]
     # Number of digits each number in the filename should have
     length = len(str(len(pdf)))
@@ -232,6 +241,7 @@ def extract_text(
     pages_to_extract_from: Collection[int] | None = None,
     max_number_of_characters: int = -1,
     reverse_lines: bool = False,
+    password: str | None = None,
 ) -> str:
     """Extract text from a PDF file.
 
@@ -240,9 +250,10 @@ def extract_text(
         back from the last page.
     :param max_number_of_characters: Maximum number of characters to extract in total.
     :param reverse_lines: Reverse the characters in each line (Useful for Persian text)
+    :param password: Password if the input file is encrypted.
     :return: Extracted text.
     """
-    pdf = pdfium.PdfDocument(input_file)
+    pdf = _open_pdfium(input_file, password)
     text = ""
     if pages_to_extract_from:
         pages_to_extract_from = sorted(
@@ -297,6 +308,7 @@ def split_pdf(
     input_file: str | Path,
     output_directory: str | Path,
     split_points: Collection[int] | None = None,
+    password: str | None = None,
 ) -> int:
     """Split a PDF file into multiple files.
 
@@ -304,6 +316,7 @@ def split_pdf(
     :param output_directory: Directory to write split files to.
     :param split_points: Pages to split. If None, splits every page into a separate
         file.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages split.
     """
     if isinstance(input_file, str):
@@ -313,7 +326,7 @@ def split_pdf(
     if not output_directory.exists():
         output_directory.mkdir(parents=True)
 
-    pdf = pdfium.PdfDocument(input_file)
+    pdf = _open_pdfium(input_file, password)
     if split_points:
         split_points = normalize_page_numbers(split_points, len(pdf))
     else:
@@ -336,7 +349,7 @@ def split_pdf(
         output_file = output_directory / f"{input_file.stem}_part_{i + 1}.pdf"
         try:
             writer.save(output_file)
-            _stamp_output_metadata(output_file, input_file)
+            _stamp_output_metadata(output_file, input_file, password)
             log21.info(f"Saved split file to {output_file}")
         except PermissionError as err:
             raise PermissionError(
@@ -582,6 +595,7 @@ def watermark_pdf(
     image_scale: float = 0.5,
     pages: Collection[int] | None = None,
     font: str | Path | None = None,
+    password: str | None = None,
 ) -> int:
     """Add a watermark to a PDF file.
 
@@ -603,6 +617,7 @@ def watermark_pdf(
     :param pages: 1-based pages to watermark. None means all pages.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Arial'. None uses built-in Helvetica.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages watermarked.
     """
     from .utils import parse_position
@@ -619,7 +634,7 @@ def watermark_pdf(
         raise ValueError("Image scale must be positive.")
 
     alpha = round(opacity * 255)
-    reader = PdfDocument(input_file)
+    reader = _open_pdfium(input_file, password)
     writer = PdfDocument.new()
     try:
         if pages is not None:
@@ -739,7 +754,7 @@ def watermark_pdf(
     finally:
         writer.close()
         reader.close()
-    _stamp_output_metadata(output_file, input_file)
+    _stamp_output_metadata(output_file, input_file, password)
     return count
 
 
@@ -747,21 +762,95 @@ def encrypt_pdf(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     output_file: str | Path,
     password: str,
+    owner_password: str | None = None,
     algorithm: str = "AES-256",
+    permissions: dict | None = None,
+    input_password: str | None = None,
 ) -> int:
     """Encrypt a PDF file with a password.
 
-    .. note:: This feature is planned for a future release and is not yet implemented.
-
     :param input_file: PDF file to encrypt.
     :param output_file: Path to write encrypted PDF to.
-    :param password: Password to encrypt the PDF with.
-    :param algorithm: Encryption algorithm to use. Default is 'AES-256'.
+    :param password: User password required to open the PDF. Empty means anyone can open
+        it, with editing limited by `permissions`.
+    :param owner_password: Owner password with full control. Defaults to `password`.
+    :param algorithm: One of 'AES-256', 'AES-128', 'RC4'. Note that RC4 cannot encrypt
+        metadata, which stays readable.
+    :param permissions: Optional mapping with boolean `printing`, `copying`, and
+        `modifying` keys (unlisted ones stay allowed).
+    :param input_password: Password if the input file itself is encrypted.
     :return: Number of pages in the encrypted PDF.
     """
-    raise NotImplementedError(
-        "Encryption feature is not yet implemented. It is planned for a future release."
-    )
+    settings = {
+        "AES-256": {"R": 6, "aes": True, "metadata": True},
+        "AES-128": {"R": 4, "aes": True, "metadata": True},
+        "RC4": {"R": 2, "aes": False, "metadata": False},
+    }
+    if algorithm not in settings:
+        raise ValueError(
+            f"Unknown encryption algorithm {algorithm!r}: expected one of "
+            + ", ".join(sorted(settings))
+            + "."
+        )
+    pdf_handle = _open_pdf(input_file, input_password)
+    with pdf_handle as pdf:
+        _fill_metadata_defaults(pdf)
+        pdf.save(
+            output_file,
+            encryption=pikepdf.Encryption(
+                user=password,
+                owner=owner_password if owner_password is not None else password,
+                allow=_encryption_permissions(permissions),
+                **settings[algorithm],
+            ),
+        )
+        return len(pdf.pages)
+
+
+def decrypt_pdf(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    output_file: str | Path,
+    password: str,
+) -> int:
+    """Decrypt a PDF file with its user or owner password.
+
+    :param input_file: Encrypted PDF file to decrypt.
+    :param output_file: Path to write the decrypted PDF to.
+    :param password: User or owner password of the input file.
+    :return: Number of pages in the decrypted PDF.
+    """
+    with _open_pdf(input_file, password) as pdf:
+        _fill_metadata_defaults(pdf)
+        pdf.save(output_file)
+        return len(pdf.pages)
+
+
+def _encryption_permissions(permissions: dict | None) -> "pikepdf.Permissions":
+    """Map coarse {printing, copying, modifying} flags to pikepdf allows."""
+    mapping = {
+        "printing": ("print_lowres", "print_highres"),
+        "copying": ("extract",),
+        "modifying": (
+            "modify_other",
+            "modify_assembly",
+            "modify_form",
+            "modify_annotation",
+        ),
+    }
+    if permissions is None:
+        permissions = {}
+    unknown = set(permissions) - set(mapping)
+    if unknown:
+        raise ValueError(
+            f"Unknown permission(s) {sorted(unknown)}: expected "
+            + ", ".join(sorted(mapping))
+            + "."
+        )
+    flags = {name: True for names in mapping.values() for name in names}
+    for group, allowed in permissions.items():
+        for name in mapping[group]:
+            flags[name] = bool(allowed)
+    return pikepdf.Permissions(**flags)
 
 
 #: Lowercase field names mapped to PDF Info-dictionary keys.
@@ -787,6 +876,52 @@ XMP_FIELDS = {
     "creationdate": "{http://ns.adobe.com/xap/1.0/}CreateDate",
     "moddate": "{http://ns.adobe.com/xap/1.0/}ModifyDate",
 }
+
+
+def _open_pdf(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    password: str | None = None,
+) -> "pikepdf.Pdf":
+    """Open a PDF with pikepdf, wrapping password failures clearly."""
+    try:
+        if password:
+            return pikepdf.open(input_file, password=password)
+        return pikepdf.open(input_file)
+    except pikepdf.PasswordError as err:
+        if password:
+            raise ValueError(
+                f"Could not open `{input_file}`: incorrect password."
+            ) from err
+        raise ValueError(
+            f"Cannot open `{input_file}`: the file is password protected. "
+            "Provide the password with --password or the PDF_HELPER_PASSWORD "
+            "environment variable."
+        ) from err
+
+
+#: PDFium error code for password failures (FPDF_ERR_PASSWORD).
+_PDFIUM_PASSWORD_ERROR = 4
+
+
+def _open_pdfium(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    password: str | None = None,
+) -> PdfDocument:
+    """Open a PDF with pypdfium2, wrapping password failures clearly."""
+    try:
+        return PdfDocument(input_file, password)
+    except pdfium.PdfiumError as err:
+        if getattr(err, "err_code", None) != _PDFIUM_PASSWORD_ERROR:
+            raise
+        if password:
+            raise ValueError(
+                f"Could not open `{input_file}`: incorrect password."
+            ) from err
+        raise ValueError(
+            f"Cannot open `{input_file}`: the file is password protected. "
+            "Provide the password with --password or the PDF_HELPER_PASSWORD "
+            "environment variable."
+        ) from err
 
 
 def _pdf_date_now() -> str:
@@ -948,7 +1083,9 @@ def _fill_metadata_defaults(pdf: "pikepdf.Pdf") -> None:
     info["/ModDate"] = _pdf_date_now()
 
 
-def _stamp_output_metadata(output_stream: object, source: object = None) -> None:
+def _stamp_output_metadata(
+    output_stream: object, source: object = None, password: str | None = None
+) -> None:
     """Carry source metadata onto a file output, then fill default gaps.
 
     Only path outputs are stamped; streams keep whatever the writer set. A missing or
@@ -959,7 +1096,7 @@ def _stamp_output_metadata(output_stream: object, source: object = None) -> None
     entries: dict = {}
     if isinstance(source, (str, Path, os.PathLike)) and os.path.exists(source):
         try:
-            with pikepdf.open(source) as src:
+            with _open_pdf(source, password) as src:
                 # str(): docinfo values are foreign objects bound to src.
                 entries = {str(key): str(value) for key, value in src.docinfo.items()}
         except Exception:  # noqa: BLE001 -- best effort; defaults still apply
@@ -989,6 +1126,7 @@ def set_metadata(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     output_file: str | Path,
     metadata: dict,
+    password: str | None = None,
 ) -> int:
     """Set metadata on a PDF file.
 
@@ -1003,10 +1141,11 @@ def set_metadata(
         producer, creationdate, moddate. `keywords` accepts a list (joined
         with ", ") or a string; dates accept `datetime`, PDF date strings,
         or ISO dates like '2026-09-04 12:30'.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages in the modified PDF.
     """
     normalized = _normalize_metadata(metadata)
-    with pikepdf.open(input_file) as pdf:
+    with _open_pdf(input_file, password) as pdf:
         _fill_metadata_defaults(pdf)
         for key, value in normalized.items():
             pdf.docinfo[key] = value
@@ -1017,17 +1156,19 @@ def set_metadata(
 
 def get_metadata(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    password: str | None = None,
 ) -> dict[str, str | datetime | None]:
     """Read the metadata of a PDF file, merging Info and XMP stores.
 
     XMP values win when present; otherwise Info values apply.
 
     :param input_file: PDF file to read metadata from.
+    :param password: Password if the input file is encrypted.
     :return: Dictionary with title, author, subject, keywords, creator, and producer as
         strings ('' when absent), and creationdate/moddate as timezone-aware datetimes
         (None when absent, raw string when unparsable).
     """
-    with pikepdf.open(input_file) as pdf:
+    with _open_pdf(input_file, password) as pdf:
         info = {str(key): str(value) for key, value in pdf.docinfo.items()}
         extra = _read_xmp_metadata(pdf)
 
@@ -1069,14 +1210,16 @@ def get_metadata(
 def clear_metadata(
     input_file: str | Path | io.BytesIO | io.TextIOWrapper,
     output_file: str | Path,
+    password: str | None = None,
 ) -> int:
     """Remove all metadata (Info dictionary and XMP packet) from a PDF file.
 
     :param input_file: PDF file to clear.
     :param output_file: Path to write the cleared PDF to.
+    :param password: Password if the input file is encrypted.
     :return: Number of pages in the cleared PDF.
     """
-    with pikepdf.open(input_file) as pdf:
+    with _open_pdf(input_file, password) as pdf:
         for key in list(pdf.docinfo.keys()):
             del pdf.docinfo[key]
         with contextlib.suppress(KeyError, AttributeError):

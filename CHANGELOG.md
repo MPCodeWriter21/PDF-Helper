@@ -6,6 +6,36 @@ All notable changes to PDF-Helper will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+[Unreleased]
+------------
+
+### Added
+
+- Shared `--force`/`--verbose` flags on every subcommand via log21 `common`
+  (stable `-f`/`-v` shorts everywhere)
+- `generate-recipe --force` to overwrite existing output files
+
+### Changed
+
+- Stable short flags via shared `--force`/`--verbose`: `-f` now always
+  means `--force` (previously `-f`/`-F` varied per command — e.g. under
+  `add-watermark`, `-f` was `--font-size` and `-F` was `--font`; now `-F`
+  is `--font-size` and `--font` has no short form). Check scripts using
+  short flags
+
+- Encryption: `encrypt_pdf()` (user/owner passwords, AES-256/128, RC4,
+  printing/copying/modifying permissions) and `decrypt_pdf()` (either
+  password); `encrypt`/`decrypt` CLI commands with `Secret` passwords
+  (`--password`, `PDF_HELPER_PASSWORD` env, never echoed) and a `decrypt`
+  recipe operation
+- Example recipe `examples/recipes/public-and-confidential.yaml`: one input,
+  two outputs — a watermarked preview open to all but owner-editable, and a
+  password-locked confidential copy without watermark
+- Password plumbing everywhere: all file-reading core functions, recipe
+  steps (`password:`/`input_password:` keys), and CLI commands accept a
+  password for encrypted inputs; single-input derivations carry metadata
+  across the decrypt boundary
+
 [0.6.0]
 -------
 

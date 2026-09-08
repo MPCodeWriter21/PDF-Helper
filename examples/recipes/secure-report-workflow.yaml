@@ -56,6 +56,8 @@ steps:
     operation: metadata
     input:
       step: encrypt
+    password:
+      input: password
     title: "Annual Financial Report 2026"
     author: "Finance Department"
     subject: "Q4 Financial Summary"
