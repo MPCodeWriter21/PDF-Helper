@@ -911,6 +911,21 @@ def decrypt_entry_point(
         sys.exit(1)
 
 
+def version_info() -> str:
+    """One-line version summary for --version and bug reports."""
+    from . import __version__
+
+    parts = [f"pdf-helper {__version__}", f"Python {sys.version.split()[0]}"]
+    for module_name in ("pypdfium2", "pikepdf", "PIL", "log21"):
+        try:
+            module = importlib.import_module(module_name)
+            version = getattr(module, "__version__", None) or "unknown"
+        except ImportError:
+            version = "not installed"
+        parts.append(f"{module_name} {version}")
+    return ", ".join(parts)
+
+
 def main() -> None:
     try:
         if sys.platform == 'win32':
@@ -948,6 +963,7 @@ def main() -> None:
                 'force': False,
                 'verbose': False,
             },
+            version={"version": version_info(), "format": "{version}"},
         )
     except KeyboardInterrupt:
         log21.critical('\nKeyboardInterrupt: Exiting...')

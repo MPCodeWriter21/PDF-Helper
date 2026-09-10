@@ -11,9 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--version`/`-V` flag reporting pdf-helper, Python, and engine versions
+  (via native log21 `version=` support)
 - `pikepdf` is now optional (`pip install "pdf-helper[pikepdf]"`): metadata,
   encryption, and automatic metadata stamping need it; everything else works
   without it, with a clear install prompt when a feature requires it
+
+### Changed
+
+- Upgraded `log21` 3.7.0 → 3.10.x (native `version=` powers `--version`)
 
 [0.7.0]
 -------
