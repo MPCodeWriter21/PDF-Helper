@@ -6,18 +6,35 @@ import re
 import sys
 import ctypes
 import contextlib
+from types import ModuleType
+from typing import TYPE_CHECKING
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from collections.abc import Sequence, Collection
 
 import log21
-import pikepdf
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 
 from .utils import normalize_page_numbers
+
+if TYPE_CHECKING:
+    import pikepdf
+
+
+def _require_pikepdf() -> ModuleType:
+    """Import pikepdf, pointing at the extra when it is missing."""
+    try:
+        import pikepdf
+    except ImportError as err:
+        raise ImportError(
+            "This feature requires pikepdf, which is not installed. "
+            'Install it with: pip install "pdf-helper[pikepdf]"'
+        ) from err
+    return pikepdf
+
 
 __version__ = "0.7.0"
 
@@ -792,6 +809,7 @@ def encrypt_pdf(
             + ", ".join(sorted(settings))
             + "."
         )
+    pikepdf = _require_pikepdf()
     pdf_handle = _open_pdf(input_file, input_password)
     with pdf_handle as pdf:
         _fill_metadata_defaults(pdf)
@@ -850,7 +868,7 @@ def _encryption_permissions(permissions: dict | None) -> "pikepdf.Permissions":
     for group, allowed in permissions.items():
         for name in mapping[group]:
             flags[name] = bool(allowed)
-    return pikepdf.Permissions(**flags)
+    return _require_pikepdf().Permissions(**flags)
 
 
 #: Lowercase field names mapped to PDF Info-dictionary keys.
@@ -883,6 +901,7 @@ def _open_pdf(
     password: str | None = None,
 ) -> "pikepdf.Pdf":
     """Open a PDF with pikepdf, wrapping password failures clearly."""
+    pikepdf = _require_pikepdf()
     try:
         if password:
             return pikepdf.open(input_file, password=password)
@@ -1089,8 +1108,13 @@ def _stamp_output_metadata(
     """Carry source metadata onto a file output, then fill default gaps.
 
     Only path outputs are stamped; streams keep whatever the writer set. A missing or
-    unreadable source simply means no carrying.
+    unreadable source simply means no carrying. Silently skipped when pikepdf is not
+    installed (see `pdf-helper[pikepdf]`).
     """
+    try:
+        pikepdf = _require_pikepdf()
+    except ImportError:
+        return
     if not isinstance(output_stream, (str, Path, os.PathLike)):
         return
     entries: dict = {}

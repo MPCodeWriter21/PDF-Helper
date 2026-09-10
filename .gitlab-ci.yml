@@ -49,8 +49,23 @@ test:
     - python -m pip install --upgrade pip
     - pip install uv
     - uv lock --check
-    - uv sync --group dev || pip install "pytest>=9.1.1" pyyaml pypdfium2 Pillow pikepdf "log21>=3.5.0"
+    - uv sync --group dev || pip install "pytest>=9.1.1" pyyaml pypdfium2 Pillow pikepdf "log21>=3.6.0"
     - uv run pytest -v || python -m pytest -v
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_TAG
+
+test-minimal:
+  stage: test
+  image: python:3.12
+  needs: [build]
+  script:
+    - python -m pip install --upgrade pip
+    - pip install uv
+    - uv sync --group dev
+    - uv pip uninstall -y pikepdf
+    - uv run --no-sync pytest tests/test_no_extras.py tests/test_utils.py tests/test_watermark.py -v
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "master"
@@ -59,7 +74,7 @@ test:
 release:
   stage: release
   image: registry.gitlab.com/gitlab-org/release-cli:latest
-  needs: [build, test]
+  needs: [build, test, test-minimal]
   script:
     - echo "Creating release $CI_COMMIT_TAG"
   release:
@@ -76,7 +91,7 @@ release:
 publish:
   stage: publish
   image: python:3.12
-  needs: [build, test]
+  needs: [build, test, test-minimal]
   script:
     - python -m pip install --upgrade pip uv
     - uv publish --token "$PYPI_API_TOKEN"

@@ -6,6 +6,15 @@ All notable changes to PDF-Helper will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+[Unreleased]
+------------
+
+### Added
+
+- `pikepdf` is now optional (`pip install "pdf-helper[pikepdf]"`): metadata,
+  encryption, and automatic metadata stamping need it; everything else works
+  without it, with a clear install prompt when a feature requires it
+
 [0.7.0]
 -------
 

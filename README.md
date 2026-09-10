@@ -41,6 +41,24 @@ pip install pdf-helper
 uv tool install pdf-helper
 ```
 
+Document operations (metadata editing, encryption, and the automatic
+metadata stamping) need the optional `pikepdf` dependency:
+
+```bash
+pip install "pdf-helper[pikepdf]"
+```
+
+Or everything at once:
+
+```bash
+pip install "pdf-helper[all]"
+```
+
+Everything else — bundling, splitting, watermarking, rendering, text
+extraction, and recipes not using those operations — works without it. If
+a feature needs the missing extra, the command fails with the install
+instruction above instead of a traceback.
+
 And run it using the command line:
 
 ```bash

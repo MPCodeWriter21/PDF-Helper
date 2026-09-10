@@ -645,7 +645,7 @@ def show_metadata_entry_point(
             metadata = get_metadata(
                 input_path, password.value if password is not None else None
             )
-        except (ValueError, RuntimeError) as e:
+        except (ValueError, RuntimeError, ImportError) as e:
             log21.error(str(e))
             failed = True
             continue
@@ -746,7 +746,7 @@ def edit_metadata_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 
@@ -794,7 +794,7 @@ def clear_metadata_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 
@@ -858,7 +858,7 @@ def encrypt_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 
@@ -906,7 +906,7 @@ def decrypt_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 

@@ -223,35 +223,45 @@ version = "0.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "log21" },
-    { name = "pikepdf" },
     { name = "pillow" },
     { name = "pypdfium2" },
     { name = "pyyaml" },
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "pikepdf" },
+]
+pikepdf = [
+    { name = "pikepdf" },
+]
 test = [
     { name = "pytest" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "pikepdf" },
     { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "log21", specifier = ">=3.6.0" },
-    { name = "pikepdf", specifier = ">=10" },
+    { name = "pikepdf", marker = "extra == 'all'", specifier = ">=10" },
+    { name = "pikepdf", marker = "extra == 'pikepdf'", specifier = ">=10" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "pypdfium2", specifier = ">=4.30.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.1.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
-provides-extras = ["test"]
+provides-extras = ["test", "pikepdf", "all"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+dev = [
+    { name = "pikepdf", specifier = ">=10" },
+    { name = "pytest", specifier = ">=9.1.1" },
+]
 
 [[package]]
 name = "pikepdf"
