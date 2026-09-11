@@ -381,7 +381,8 @@ def add_watermark_entry_point(
 
     :param input_path: Path to PDF file to add watermark to.
     :param output_path: Path to write watermarked PDF file to.
-    :param watermark_text: Text to use as watermark.
+    :param watermark_text: Text to use as watermark. RTL text
+        (Persian/Arabic/Hebrew) is shaped into visual order.
     :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
@@ -394,7 +395,8 @@ def add_watermark_entry_point(
     :param pages: Comma-separated list of 1-based pages to watermark.
         Example: '1:5,7,9:11' (negative numbers count back from the last page). All pages when omitted.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
-        installed font name like 'Arial'. Built-in Helvetica when omitted.
+        installed font name like 'Vazirmatn Regular'. Arial when installed,
+        else built-in Helvetica (Latin only), when omitted.
     :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
@@ -532,7 +534,8 @@ def replace_watermark_entry_point(
 
     :param input_path: Path to PDF file to replace watermarks on.
     :param output_path: Path to write PDF file to.
-    :param watermark_text: Text to use as the new watermark.
+    :param watermark_text: Text to use as the new watermark. RTL text
+        (Persian/Arabic/Hebrew) is shaped into visual order.
     :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
@@ -545,7 +548,8 @@ def replace_watermark_entry_point(
     :param pages: Comma-separated list of 1-based pages.
         Example: '1:5,7,9:11'. All pages when omitted.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
-        installed font name like 'Arial'. Built-in Helvetica when omitted.
+        installed font name like 'Vazirmatn Regular'. Arial when installed,
+        else built-in Helvetica (Latin only), when omitted.
     :param remove_text: Text filter for old unmarked text watermarks.
     :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.

@@ -166,6 +166,16 @@ pdf-helper watermark replace watermarked.pdf new.pdf NEWMARK --remove-text DRAFT
 Watermarks placed by pdf-helper carry an invisible mark, so `clear` removes exactly
 those; with `text`, matching text objects are stripped too (best effort).
 
+Text watermarks use Arial when it is installed (covering Latin, Greek,
+Cyrillic, Arabic, Hebrew and more), falling back to built-in Helvetica
+(Latin only) otherwise. RTL text (Persian/Arabic/Hebrew) is shaped into
+visual order automatically:
+
+```bash
+# E.g. Stamp a Persian watermark with an installed font
+pdf-helper watermark add my-pdf.pdf watermarked.pdf "سلام" --font "Vazirmatn Regular"
+```
+
 Not sure which fonts are available? Query them (`name` or `path` both work
 with `--font`):
 

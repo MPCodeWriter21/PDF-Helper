@@ -15,8 +15,10 @@ from collections.abc import Sequence, Collection
 import log21
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import arabic_reshaper
 from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
+from bidi.algorithm import get_display
 
 from .utils import normalize_page_numbers
 
@@ -391,6 +393,26 @@ def _watermark_set_text(obj: object, text: str) -> None:
         raise ValueError(f"Could not set watermark text: {text!r}")
 
 
+#: Unicode ranges triggering Arabic joining + bidi reordering for watermarks
+#: (Hebrew, Arabic and its supplements, presentation forms).
+_RTL_RE = re.compile(
+    "[\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]"
+)
+
+
+def _shape_watermark_text(text: str) -> str:
+    """Shape RTL watermark text into visual order.
+
+    PDFium renders stored codepoints left-to-right without complex-text shaping, so
+    Persian/Arabic/Hebrew text must be pre-shaped (joined presentation forms in visual
+    order). Left-to-right text is returned unchanged. Extraction usually resolves back
+    to logical order through the embedded font.
+    """
+    if not _RTL_RE.search(text):
+        return text
+    return get_display(arabic_reshaper.reshape(text))
+
+
 #: Page-object mark identifying watermarks placed by pdf-helper.
 WATERMARK_MARK = "PDFHelperWatermark"
 
@@ -547,6 +569,33 @@ def _resolve_font_file(font: str | Path) -> Path:
     return path
 
 
+#: Preferred default watermark fonts: the first installed name wins.
+#: Arial heads the list because it ships with Windows/macOS and covers
+#: Latin, Greek, Cyrillic, Arabic, Hebrew and more.
+_DEFAULT_FONT_NAMES = (
+    "Arial",
+    "Tahoma",
+    "Segoe UI",
+    "DejaVu Sans",
+    "Liberation Sans",
+    "Noto Sans",
+)
+
+
+def _default_font() -> Path | None:
+    """Resolve a common system font for watermarks; None means Helvetica.
+
+    Built-in Helvetica only covers Latin, so Arabic/Hebrew/Greek/Cyrillic text needs a
+    real font file. None falls back to built-in Helvetica.
+    """
+    for name in _DEFAULT_FONT_NAMES:
+        try:
+            return _resolve_font_file(name)
+        except ValueError:
+            continue
+    return None
+
+
 def _load_custom_font(writer: PdfDocument, font_path: Path) -> tuple[object, object]:
     """Load a TTF/OTF file into *writer*; return (font handle, buffer keeper).
 
@@ -668,7 +717,8 @@ def watermark_pdf(
 
     :param input_file: PDF file to add watermark to.
     :param output_file: Path to write watermarked PDF file to.
-    :param watermark_text: Text to use as a vector watermark.
+    :param watermark_text: Text to use as a vector watermark. RTL text
+        (Persian/Arabic/Hebrew) is shaped into visual order automatically.
     :param position: Position of watermark. One of 'center' or '50% 50%',
         'top-left' or '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or
         '0% 100%', etc. You can also use absolute values like '100 100'.
@@ -680,7 +730,8 @@ def watermark_pdf(
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: 1-based pages to watermark. None means all pages.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
-        installed font name like 'Arial'. None uses built-in Helvetica.
+        installed font name like 'Vazirmatn Regular'. None uses Arial when
+        installed, else built-in Helvetica (Latin only).
     :param password: Password if the input file is encrypted.
     :return: Number of pages watermarked.
     """
@@ -709,10 +760,12 @@ def watermark_pdf(
 
         if has_text:
             assert watermark_text is not None
+            display_text = _shape_watermark_text(str(watermark_text))
             custom_font = None
-            if font is not None:
+            font_spec = font if font is not None else _default_font()
+            if font_spec is not None:
                 custom_font, font_keeper = _load_custom_font(
-                    writer, _resolve_font_file(font)
+                    writer, _resolve_font_file(font_spec)
                 )
                 owned.append(font_keeper)
             for i in range(len(writer)):
@@ -730,7 +783,7 @@ def watermark_pdf(
                         )
                     if not raw:
                         raise ValueError("Could not create watermark text object.")
-                    _watermark_set_text(raw, str(watermark_text))
+                    _watermark_set_text(raw, display_text)
                     pdfium_c.FPDFPageObj_SetFillColor(raw, 0, 0, 0, alpha)
                     _mark_watermark_object(raw)
                     obj = PdfObject(raw, page=None, pdf=writer)
@@ -744,9 +797,7 @@ def watermark_pdf(
                         box_w, box_h = right - left, top - bottom
                         pivot_x, pivot_y = (left + right) / 2, (bottom + top) / 2
                     else:
-                        box_w, box_h = _estimate_text_size(
-                            str(watermark_text), font_size
-                        )
+                        box_w, box_h = _estimate_text_size(display_text, font_size)
                         pivot_x, pivot_y = box_w / 2, box_h / 2
                     page_w, page_h = page.get_size()
                     pos_x, pos_y_top = parse_position(
@@ -853,6 +904,8 @@ def clear_watermark_pdf(
     writer = PdfDocument.new()
     try:
         targets = _resolve_target_pages(pages, len(reader), input_file)
+        # Shaped watermarks store visual order; shape the filter likewise.
+        needle = _shape_watermark_text(text) if text is not None else None
         writer.import_pages(reader)
         removed = 0
         for i in range(len(writer)):
@@ -865,9 +918,9 @@ def clear_watermark_pdf(
                     for obj in page.get_objects()
                     if _watermark_object_marked(obj)
                     or (
-                        text is not None
+                        needle is not None
                         and obj.type == pdfium_c.FPDF_PAGEOBJ_TEXT
-                        and text in _watermark_object_text(obj, page)
+                        and needle in _watermark_object_text(obj, page)
                     )
                 ]
                 for obj in victims:

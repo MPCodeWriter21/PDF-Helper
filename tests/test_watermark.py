@@ -292,3 +292,121 @@ def test_clear_watermark_image(test_pdf: Path, tmp_path: Path) -> None:
     marked = tmp_path / "marked.pdf"
     watermark_pdf(test_pdf, marked, watermark_image=logo)
     assert clear_watermark_pdf(marked, tmp_path / "cleared.pdf") == 5
+
+
+def test_shape_watermark_text() -> None:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+
+    from pdf_helper import _shape_watermark_text
+
+    assert _shape_watermark_text("Hello") == "Hello"
+    assert _shape_watermark_text("") == ""
+    assert _shape_watermark_text("سلام") == get_display(arabic_reshaper.reshape("سلام"))
+    assert _shape_watermark_text("Hello سلام 123") == get_display(
+        arabic_reshaper.reshape("Hello سلام 123")
+    )
+    assert _shape_watermark_text("שלום") == get_display(arabic_reshaper.reshape("שלום"))
+
+
+def test_default_font_prefers_arial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pdf_helper
+
+    fake_dir = tmp_path / "fonts"
+    fake_dir.mkdir()
+    (fake_dir / "tahoma.ttf").write_bytes(b"fake font")
+    (fake_dir / "arial.ttf").write_bytes(b"fake font")
+    monkeypatch.setattr(pdf_helper, "_installed_font_dirs", lambda: [fake_dir])
+    monkeypatch.setattr(pdf_helper, "_windows_font_name_map", dict)
+    assert pdf_helper._default_font() == fake_dir / "arial.ttf"
+
+
+def test_default_font_none_when_nothing_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pdf_helper
+
+    fake_dir = tmp_path / "fonts"
+    fake_dir.mkdir()
+    monkeypatch.setattr(pdf_helper, "_installed_font_dirs", lambda: [fake_dir])
+    monkeypatch.setattr(pdf_helper, "_windows_font_name_map", dict)
+    assert pdf_helper._default_font() is None
+
+
+def test_watermark_uses_default_font(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    import pdf_helper
+
+    font_file = _system_font()
+    fake_dir = tmp_path / "fonts"
+    fake_dir.mkdir()
+    shutil.copy(font_file, fake_dir / "arial.ttf")
+    monkeypatch.setattr(pdf_helper, "_installed_font_dirs", lambda: [fake_dir])
+    monkeypatch.setattr(pdf_helper, "_windows_font_name_map", dict)
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(test_pdf, out, "Default Face", opacity=1.0, rotation=0)
+    assert count == 5
+    assert "Default Face" in _texts(out)[0]
+
+
+def _arabic_font_or_skip(tmp_path: Path) -> str | Path:
+    """An installed font rendering Persian, or skip the RTL round-trip."""
+    import pypdfium2 as pdfium
+
+    from pdf_helper import list_fonts, extract_text, _default_font
+
+    base = tmp_path / "rtl_base.pdf"
+    doc = pdfium.PdfDocument.new()
+    doc.new_page(595, 842)
+    doc.save(base)
+    doc.close()
+    candidates: list[str | Path] = []
+    default = _default_font()
+    if default is not None:
+        candidates.append(default)
+    keywords = (
+        "arab",
+        "vazir",
+        "amiri",
+        "naskh",
+        "nastaliq",
+        "arial",
+        "tahoma",
+        "segoe",
+    )
+    seen = {str(c) for c in candidates}
+    for name, path in list_fonts():
+        lowered = f"{name} {path}".lower()
+        if path not in seen and any(key in lowered for key in keywords):
+            candidates.append(path)
+            seen.add(path)
+    for candidate in candidates[:10]:
+        out = tmp_path / "rtl_probe.pdf"
+        try:
+            watermark_pdf(base, out, "سلام", font=candidate, opacity=1.0)
+        except ValueError:
+            continue
+        if "سلام" in extract_text(out):
+            return candidate
+    pytest.skip("no installed font renders Persian")
+
+
+def test_watermark_rtl_roundtrip(test_pdf: Path, tmp_path: Path) -> None:
+    font = _arabic_font_or_skip(tmp_path)
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(test_pdf, out, "سلام", font=font, opacity=1.0)
+    assert count == 5
+    assert all("سلام" in text for text in _texts(out))
+
+
+def test_clear_watermark_rtl_filter(test_pdf: Path, tmp_path: Path) -> None:
+    font = _arabic_font_or_skip(tmp_path)
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, "سلام", font=font)
+    out = tmp_path / "cleared.pdf"
+    assert clear_watermark_pdf(marked, out, text="سلام") == 5
