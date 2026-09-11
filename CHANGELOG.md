@@ -37,9 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`recipe run`/`recipe generate`); the old top-level commands are gone
 - Default watermark font is now Arial when installed (broad multi-script
   coverage) instead of built-in Helvetica (Latin only)
-- Upgraded `log21` 3.7.0 → 3.12.0 (native `version=` powers `--version`;
+- Upgraded `log21` 3.7.0 → 3.12.2 (native `version=` powers `--version`;
   `Color` helper type powers watermark `--color`; group help text describes
-  the `watermark`/`metadata` commands in `--help`)
+  the `watermark`/`metadata`/`recipe` commands and the program itself in
+  `--help`)
 
 [0.7.0]
 -------

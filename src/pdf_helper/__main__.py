@@ -1090,6 +1090,8 @@ def main() -> None:
         log21.basic_config(level=log21.ERROR)
         log21.argumentify(
             {
+                '_help': 'Everyday PDF tasks: bundle, split, watermark, '
+                'convert, encrypt, and more.',
                 'bundle': bundle_entry_point,
                 'remove-pages': remove_pages_entry_point,
                 'to-image': pdf_to_image_entry_point,
