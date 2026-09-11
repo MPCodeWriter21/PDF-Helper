@@ -594,6 +594,13 @@ def test_handle_decrypt_integration(test_pdf: Path, tmp_path: Path) -> None:
     reader.close()
 
 
+def test_handle_encrypt_requires_some_password(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {"input": "in.pdf", "output": "out.pdf"}
+    with pytest.raises(RecipeError, match="password"):
+        _handle_encrypt(ctx, step)
+
+
 def test_handle_metadata_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
     step = {

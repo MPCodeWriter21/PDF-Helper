@@ -20,10 +20,22 @@ def test_encrypt_decrypt_round_trip(test_pdf: Path, tmp_path: Path) -> None:
 
 def test_encrypt_owner_only_opens_freely(test_pdf: Path, tmp_path: Path) -> None:
     enc = tmp_path / "enc.pdf"
-    encrypt_pdf(test_pdf, enc, "", owner_password="owner-pw")
+    assert encrypt_pdf(test_pdf, enc, "", owner_password="owner-pw") == 5
     reader = PdfDocument(str(enc))
     assert len(reader) == 5
     reader.close()
+
+
+def test_encrypt_owner_only_disallows_modifying_by_default(
+    test_pdf: Path, tmp_path: Path
+) -> None:
+    import pikepdf
+
+    enc = tmp_path / "enc.pdf"
+    encrypt_pdf(test_pdf, enc, "", owner_password="owner-pw")
+    with pikepdf.open(enc) as pdf:
+        assert pdf.allow.modify_other is False
+        assert pdf.allow.extract is True
 
 
 def test_decrypt_wrong_password(test_pdf: Path, tmp_path: Path) -> None:
@@ -142,6 +154,32 @@ def test_cli_password_flag_and_env(test_pdf: Path, tmp_path: Path) -> None:
     reader = PdfDocument(str(out))
     assert len(reader) == 5
     reader.close()
+
+
+def test_cli_encrypt_owner_only_without_user_password(
+    test_pdf: Path, tmp_path: Path
+) -> None:
+    from log21 import helper_types
+
+    from pdf_helper.__main__ import encrypt_entry_point
+
+    out = tmp_path / "enc.pdf"
+    encrypt_entry_point(
+        test_pdf,
+        out,
+        owner_password=helper_types.Secret("owner-pw"),
+        force=True,
+    )
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    reader.close()
+
+
+def test_cli_encrypt_requires_some_password(test_pdf: Path, tmp_path: Path) -> None:
+    from pdf_helper.__main__ import encrypt_entry_point
+
+    with pytest.raises(SystemExit):
+        encrypt_entry_point(test_pdf, tmp_path / "enc.pdf")
 
 
 def test_cli_encrypted_input_clean_error(

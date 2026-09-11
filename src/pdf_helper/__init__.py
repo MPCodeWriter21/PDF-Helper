@@ -955,6 +955,9 @@ def encrypt_pdf(
             + ", ".join(sorted(settings))
             + "."
         )
+    if not password and permissions is None:
+        # Owner-only lock: openable by anyone, editable by the owner.
+        permissions = {"modifying": False}
     pikepdf = _require_pikepdf()
     pdf_handle = _open_pdf(input_file, input_password)
     with pdf_handle as pdf:

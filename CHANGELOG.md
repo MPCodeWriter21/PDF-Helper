@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   password); `encrypt`/`decrypt` CLI commands with `Secret` passwords
   (`--password`, `PDF_HELPER_PASSWORD` env, never echoed) and a `decrypt`
   recipe operation
+- Owner-only encryption (`--owner-password` without `--password`) opens
+  freely but disallows modifying by default; encrypting with neither
+  password fails fast in CLI and recipes
 - Example recipe `examples/recipes/public-and-confidential.yaml`: one input,
   two outputs — a watermarked preview open to all but owner-editable, and a
   password-locked confidential copy without watermark

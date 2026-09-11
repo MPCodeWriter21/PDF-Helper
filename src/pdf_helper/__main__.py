@@ -972,7 +972,8 @@ def encrypt_entry_point(
 
     :param input_path: Path to PDF file to encrypt.
     :param output_path: Path to write encrypted PDF file to.
-    :param password: User password (or PDF_HELPER_PASSWORD).
+    :param password: User password (or PDF_HELPER_PASSWORD). May be omitted for an
+        owner-only lock (openable by anyone, editable by the owner).
     :param owner_password: Owner password (or PDF_HELPER_OWNER_PASSWORD).
     :param algorithm: One of AES-256, AES-128, RC4.
     :param input_password: Password if the input file itself is encrypted (flag only, no
@@ -993,15 +994,18 @@ def encrypt_entry_point(
         log21.basic_config(level=log21.INFO)
 
     user_password = password.value if password is not None else None
-    if not user_password:
-        log21.critical('Provide a password with --password or PDF_HELPER_PASSWORD.')
-        sys.exit(1)
     owner = owner_password.value if owner_password is not None else None
+    if not user_password and not owner:
+        log21.critical(
+            'Provide a password with --password (or PDF_HELPER_PASSWORD). '
+            'An owner-only lock needs --owner-password.'
+        )
+        sys.exit(1)
     input_pw = input_password.value if input_password is not None else None
     log21.info(f'Encrypting `{input_path}`...')
     try:
         number_of_pages = encrypt_pdf(
-            input_path, output_path, user_password, owner, algorithm,
+            input_path, output_path, user_password or "", owner, algorithm,
             input_password=input_pw,
         )
         log21.info(f'Encrypted {number_of_pages} page(s).')

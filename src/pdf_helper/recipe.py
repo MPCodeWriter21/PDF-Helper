@@ -495,6 +495,8 @@ def _handle_encrypt(ctx: Context, step: dict) -> str:
     input_password = step.get("input_password")
     if input_password is not None:
         input_password = ctx.resolve(input_password)
+    if not password and not owner_password:
+        raise RecipeError("Encrypt step needs a 'password' and/or 'owner_password'.")
 
     ctx.ensure_parent(output)
     log21.info(f"Encrypting '{input_file}'...")
