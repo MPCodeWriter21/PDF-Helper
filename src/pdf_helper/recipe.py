@@ -410,6 +410,9 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
     font = step.get("font")
     if font is not None:
         font = ctx.resolve(font)
+    color = step.get("color")
+    if color is not None:
+        color = ctx.resolve(color)
     password = ctx.resolve(step.get("password"))
 
     ctx.ensure_parent(output)
@@ -426,6 +429,7 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
         image_scale=image_scale,
         pages=pages,
         font=font,
+        color=color,
         password=password,
     )
     return str(output)
@@ -462,6 +466,9 @@ def _handle_replace_watermark(ctx: Context, step: dict) -> str:
     font = step.get("font")
     if font is not None:
         font = ctx.resolve(font)
+    color = step.get("color")
+    if color is not None:
+        color = ctx.resolve(color)
     remove_text = step.get("remove_text")
     password = ctx.resolve(step.get("password"))
 
@@ -479,6 +486,7 @@ def _handle_replace_watermark(ctx: Context, step: dict) -> str:
         image_scale=image_scale,
         pages=pages,
         font=font,
+        color=color,
         remove_text=remove_text,
         password=password,
     )

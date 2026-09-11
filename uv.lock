@@ -52,15 +52,15 @@ wheels = [
 
 [[package]]
 name = "log21"
-version = "3.10.3"
+version = "3.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docstring-parser" },
     { name = "webcolors" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/8b/c49e745d7549045efff06783668c8cbc0f85f98f777f8b667d9153fe1701/log21-3.10.3.tar.gz", hash = "sha256:c988a0dc4ea955cea64db036f583ae0305433e12968a9e006c6d0600c59cef60", size = 93970, upload-time = "2026-09-10T08:28:25.145Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/02/ac91adddeff4c43592d0c0842ecbdde1aef97bc74bec4505bf0d8e22666e/log21-3.11.0.tar.gz", hash = "sha256:d9b6693accaf056d63ba4c21788b69532f653fa76d39fd2f4faf2a90c0fb8f63", size = 95331, upload-time = "2026-09-11T12:08:50.015Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/4d/e778fcb59bace2e6f80e0303eb9a3468ff984ed4de74f30ef448b873bef2/log21-3.10.3-py3-none-any.whl", hash = "sha256:4e857e92fdd3241f9c5c262e8e17a2135d58fbc881e94d6d1f6f8a031b30cf75", size = 102027, upload-time = "2026-09-10T08:28:23.97Z" },
+    { url = "https://files.pythonhosted.org/packages/46/33/c4d556db186bf6b8a9d846f568e50638b780b08783c843ff79369229c73b/log21-3.11.0-py3-none-any.whl", hash = "sha256:727222d70967364524743de277a3ba24879257e1068364993ecb2bdcdecf3603", size = 103394, upload-time = "2026-09-11T12:08:48.831Z" },
 ]
 
 [[package]]
@@ -263,7 +263,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "arabic-reshaper", specifier = ">=3.0.0" },
-    { name = "log21", specifier = ">=3.10.0" },
+    { name = "log21", specifier = ">=3.11.0" },
     { name = "pikepdf", marker = "extra == 'all'", specifier = ">=10" },
     { name = "pikepdf", marker = "extra == 'pikepdf'", specifier = ">=10" },
     { name = "pillow", marker = "extra == 'all'", specifier = ">=11.0.0" },

@@ -416,3 +416,46 @@ def test_clear_watermark_rtl_filter(test_pdf: Path, tmp_path: Path) -> None:
     watermark_pdf(test_pdf, marked, "سلام", font=font)
     out = tmp_path / "cleared.pdf"
     assert clear_watermark_pdf(marked, out, text="سلام") == 5
+
+
+def test_watermark_text_color_resolution() -> None:
+    from log21.helper_types import Color
+
+    from pdf_helper import _watermark_text_color
+
+    assert _watermark_text_color(None) == (0, 0, 0)
+    assert _watermark_text_color("red") == (255, 0, 0)
+    assert _watermark_text_color("#0f0") == (0, 255, 0)
+    assert _watermark_text_color("0000ff") == (0, 0, 255)
+    assert _watermark_text_color("255,0,0") == (255, 0, 0)
+    assert _watermark_text_color(Color("blue")) == (0, 0, 255)
+    with pytest.raises(ValueError, match="Invalid color"):
+        _watermark_text_color("puce")
+
+
+def test_watermark_text_color_roundtrip(test_pdf: Path, tmp_path: Path) -> None:
+    from log21.helper_types import Color
+
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(test_pdf, out, "RED", color="red", opacity=1.0)
+    assert count == 5
+    assert all("RED" in text for text in _texts(out))
+    out2 = tmp_path / "wm2.pdf"
+    count = watermark_pdf(test_pdf, out2, "BLUE", color=Color("blue"), opacity=1.0)
+    assert count == 5
+    assert all("BLUE" in text for text in _texts(out2))
+
+
+def test_watermark_invalid_color_rejected(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "wm.pdf"
+    with pytest.raises(ValueError, match="Invalid color"):
+        watermark_pdf(test_pdf, out, "X", color="puce")
+
+
+def test_replace_watermark_color(test_pdf: Path, tmp_path: Path) -> None:
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, "OLDMARK")
+    out = tmp_path / "replaced.pdf"
+    count = replace_watermark_pdf(marked, out, "NEWMARK", color="#00ff00")
+    assert count == 5
+    assert all("NEWMARK" in text for text in _texts(out))

@@ -10,7 +10,7 @@ from pathlib import Path
 from collections.abc import Sequence
 
 import log21
-from log21.helper_types import Secret
+from log21.helper_types import Color, Secret
 
 from . import (
     bundle,
@@ -366,6 +366,7 @@ def add_watermark_entry_point(
     image_scale: float = 0.5,
     pages: str | None = None,
     font: str | None = None,
+    color: Color | None = None,
     password: PasswordSecret | None = None,
     force: bool = False,
     verbose: bool = False
@@ -393,6 +394,8 @@ def add_watermark_entry_point(
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Vazirmatn Regular'. Arial when installed,
         else built-in Helvetica (Latin only), when omitted.
+    :param color: Text color: CSS name ('red'), hex ('#ff0000'), or RGB
+        tuple ('255,0,0'). Black when omitted.
     :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
@@ -422,7 +425,7 @@ def add_watermark_entry_point(
         number_of_pages = watermark_pdf(
             input_path, output_path, watermark_text, position, font_size, opacity,
             rotation, watermark_image=watermark_image, image_scale=image_scale,
-            pages=pages_, font=font,
+            pages=pages_, font=font, color=color,
             password=password.value if password is not None else None,
         )
         log21.info(
@@ -517,6 +520,7 @@ def replace_watermark_entry_point(
     image_scale: float = 0.5,
     pages: str | None = None,
     font: str | None = None,
+    color: Color | None = None,
     remove_text: str | None = None,
     password: PasswordSecret | None = None,
     force: bool = False,
@@ -546,6 +550,8 @@ def replace_watermark_entry_point(
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Vazirmatn Regular'. Arial when installed,
         else built-in Helvetica (Latin only), when omitted.
+    :param color: Text color: CSS name ('red'), hex ('#ff0000'), or RGB
+        tuple ('255,0,0'). Black when omitted.
     :param remove_text: Text filter for old unmarked text watermarks.
     :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
     :param force: Force overwrite of output file.
@@ -576,7 +582,7 @@ def replace_watermark_entry_point(
         number_of_pages = replace_watermark_pdf(
             input_path, output_path, watermark_text, position, font_size, opacity,
             rotation, watermark_image=watermark_image, image_scale=image_scale,
-            pages=pages_, font=font, remove_text=remove_text,
+            pages=pages_, font=font, color=color, remove_text=remove_text,
             password=password.value if password is not None else None,
         )
         log21.info(

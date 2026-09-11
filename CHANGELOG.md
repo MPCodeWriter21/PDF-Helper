@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RTL watermark text (Persian/Arabic/Hebrew) is shaped into visual order
   (new `arabic-reshaper` + `python-bidi` dependencies); LTR text is
   untouched
+- Watermark `color` option (CSS name, hex, or RGB tuple via log21 `Color`):
+  `watermark_pdf()`/`replace_watermark_pdf()`, the recipe `watermark` step,
+  and `watermark add/replace --color` (black when omitted)
 - `watermark` command group (`add`/`clear`/`replace`, replacing the
   `add-watermark` command): watermarks carry an invisible mark so `clear` removes
   exactly pdf-helper's own, `text` filters strip matching text, and
@@ -32,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Default watermark font is now Arial when installed (broad multi-script
   coverage) instead of built-in Helvetica (Latin only)
-- Upgraded `log21` 3.7.0 → 3.10.x (native `version=` powers `--version`)
+- Upgraded `log21` 3.7.0 → 3.11.0 (native `version=` powers `--version`;
+  `Color` helper type powers watermark `--color`)
 
 [0.7.0]
 -------

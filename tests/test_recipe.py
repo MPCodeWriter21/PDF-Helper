@@ -400,6 +400,7 @@ def test_handle_watermark_text_delegates(tmp_path: Path) -> None:
         image_scale=1.0,
         pages=None,
         font=None,
+        color=None,
         password=None,
     )
     assert result == "out.pdf"
@@ -428,6 +429,7 @@ def test_handle_watermark_image_pages(tmp_path: Path) -> None:
         image_scale=0.5,
         pages=[1, 2, 3],
         font=None,
+        color=None,
         password=None,
     )
 
@@ -492,6 +494,7 @@ def test_handle_replace_watermark_delegates(tmp_path: Path) -> None:
         image_scale=1.0,
         pages=None,
         font=None,
+        color=None,
         remove_text="OLD",
         password=None,
     )
@@ -540,8 +543,22 @@ def test_handle_watermark_font_delegates(tmp_path: Path) -> None:
         image_scale=1.0,
         pages=None,
         font="Arial",
+        color=None,
         password=None,
     )
+
+
+def test_handle_watermark_color_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "text": "DRAFT",
+        "color": "red",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._watermark_pdf") as mock:
+        _handle_watermark(ctx, step)
+    assert mock.call_args.kwargs["color"] == "red"
 
 
 def test_handle_encrypt_delegates(tmp_path: Path) -> None:

@@ -18,6 +18,7 @@ import pypdfium2.raw as pdfium_c
 import arabic_reshaper
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 from bidi.algorithm import get_display
+from log21.helper_types import Color
 
 from .utils import normalize_page_numbers
 
@@ -448,6 +449,15 @@ def _shape_watermark_text(text: str) -> str:
     return get_display(arabic_reshaper.reshape(text))
 
 
+def _watermark_text_color(color: str | Color | None) -> tuple[int, int, int]:
+    """Resolve a watermark text color to an (r, g, b) tuple; None means black."""
+    if color is None:
+        return (0, 0, 0)
+    if isinstance(color, Color):
+        return color.rgb
+    return Color(color).rgb
+
+
 #: Page-object mark identifying watermarks placed by pdf-helper.
 WATERMARK_MARK = "PDFHelperWatermark"
 
@@ -743,6 +753,7 @@ def watermark_pdf(
     image_scale: float = 0.5,
     pages: Collection[int | tuple[int, int]] | None = None,
     font: str | Path | None = None,
+    color: str | Color | None = None,
     password: str | None = None,
 ) -> int:
     """Add a watermark to a PDF file.
@@ -768,6 +779,8 @@ def watermark_pdf(
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
         installed font name like 'Vazirmatn Regular'. None uses Arial when
         installed, else built-in Helvetica (Latin only).
+    :param color: Text color: CSS name ('red'), hex ('#ff0000'), or a log21
+        Color. None means black.
     :param password: Password if the input file is encrypted.
     :return: Number of pages watermarked.
     """
@@ -797,6 +810,7 @@ def watermark_pdf(
         if has_text:
             assert watermark_text is not None
             display_text = _shape_watermark_text(str(watermark_text))
+            red, green, blue = _watermark_text_color(color)
             custom_font = None
             font_spec = font if font is not None else _default_font()
             if font_spec is not None:
@@ -820,7 +834,7 @@ def watermark_pdf(
                     if not raw:
                         raise ValueError("Could not create watermark text object.")
                     _watermark_set_text(raw, display_text)
-                    pdfium_c.FPDFPageObj_SetFillColor(raw, 0, 0, 0, alpha)
+                    pdfium_c.FPDFPageObj_SetFillColor(raw, red, green, blue, alpha)
                     _mark_watermark_object(raw)
                     obj = PdfObject(raw, page=None, pdf=writer)
                     owned.append(obj)
@@ -990,6 +1004,7 @@ def replace_watermark_pdf(
     image_scale: float = 0.5,
     pages: Collection[int | tuple[int, int]] | None = None,
     font: str | Path | None = None,
+    color: str | Color | None = None,
     remove_text: str | None = None,
     password: str | None = None,
 ) -> int:
@@ -1008,6 +1023,7 @@ def replace_watermark_pdf(
         image_scale=image_scale,
         pages=pages,
         font=font,
+        color=color,
     )
     _stamp_output_metadata(output_file, input_file, password)
     return count

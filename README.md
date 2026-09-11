@@ -163,6 +163,9 @@ pdf-helper watermark add my-pdf.pdf watermarked.pdf --watermark-image logo.png \
 # E.g. Stamp text with a custom font (file path or installed name like Arial)
 pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
 
+# E.g. Stamp red text (CSS name, hex, or RGB tuple)
+pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --color red
+
 # E.g. Remove watermarks added by pdf-helper
 pdf-helper watermark clear watermarked.pdf clean.pdf
 

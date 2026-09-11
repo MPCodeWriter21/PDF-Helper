@@ -252,6 +252,10 @@
             "type": "string",
             "description": "Watermark font: path to a .ttf/.otf file or an installed font name like 'Arial' (used by watermark, replace_watermark)"
           },
+          "color": {
+            "type": "string",
+            "description": "Watermark text color: CSS name ('red'), hex ('#ff0000'), or RGB tuple ('255,0,0'); black when omitted (used by watermark, replace_watermark)"
+          },
           "password": {
             "oneOf": [
               { "type": "string" },
