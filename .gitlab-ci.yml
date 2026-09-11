@@ -1,34 +1,99 @@
+# PDF-Helper CI pipeline (uv-native, modeled on whois21).
+#
+# - validate stage runs on every branch, MR and tag: uv.lock freshness,
+#   pytest on 3.10-3.14, the no-extras selection without pikepdf/Pillow,
+#   and all pre-commit hooks.
+# - build runs everywhere and exposes dist/ plus the package version (and an
+#   IS_ALPHA flag so later jobs skip pre-releases).
+# - deploy runs on master pushes: `publish-pypi` and `publish-gitlab` upload
+#   dist/ (skipped for alphas, missing tokens and already-released versions),
+#   `release` creates the GitLab Release (and the version tag when missing).
+#   Releases originate from version-bump commits on master; no manual tagging.
+#
+# Required CI/CD variables (Settings > CI/CD > Variables, masked + protected):
+#   PYPI_API_TOKEN - PyPI API token (pypi-...) for the PyPI job. GitLab registry
+#                    job needs nothing (uses CI_JOB_TOKEN).
+
 stages:
+  - validate
   - build
-  - test
-  - release
-  - publish
+  - deploy
 
 variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+  UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
+  PRE_COMMIT_HOME: $CI_PROJECT_DIR/.pre-commit-cache
+  UV_PYTHON_PREFERENCE: only-system
 
 cache:
+  key:
+    files:
+      - uv.lock
   paths:
-    - .cache/pip
-    - .cache/uv
+    - .uv-cache/
+    - .pre-commit-cache/
+  policy: pull-push
+
+lockfile:
+  stage: validate
+  image: python:3.12-bookworm
+  interruptible: true
+  before_script:
+    - pip install --quiet uv
+  script:
+    - uv lock --check
+
+test:
+  stage: validate
+  image: python:$PY_VERSION-bookworm
+  interruptible: true
+  parallel:
+    matrix:
+      - PY_VERSION: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+  before_script:
+    - pip install --quiet uv
+  script:
+    - uv sync --locked --group dev
+    - uv run --no-sync pytest -q
+
+test-minimal:
+  stage: validate
+  image: python:3.12-bookworm
+  interruptible: true
+  before_script:
+    - pip install --quiet uv
+  script:
+    - uv sync --locked --group dev
+    - uv pip uninstall -y pikepdf Pillow
+    - uv run --no-sync pytest tests/test_no_extras.py tests/test_utils.py tests/test_watermark.py -v
+
+lint:
+  stage: validate
+  image: python:3.12-bookworm
+  interruptible: true
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git
+    - pip install --quiet uv pre-commit
+  script:
+    - pre-commit run --all-files --show-diff-on-failure
 
 build:
   stage: build
-  image: python:3.12
+  image: python:3.12-bookworm
+  before_script:
+    - pip install --quiet uv
   script:
-    - python -m pip install --upgrade pip
-    - pip install uv
     - uv build
-    - pip install dist/*.whl
+    - PACKAGE_VERSION=$(uv version --short)
+    - echo "PACKAGE_VERSION=${PACKAGE_VERSION}" | tee build.env
+    - echo "Built pdf-helper ${PACKAGE_VERSION}"
+    - ls -lh dist/
+    # Skip alpha releases like 0.8.0a1 in the deploy jobs below.
     - |
-      version=$(pip show pdf-helper | grep '^Version: ' | cut -d ' ' -f 2)
-      echo "PACKAGE_VERSION=$version" >> build.env
-      echo "VERSION=$version" >> build.env
-      if echo "$version" | grep -qP '\d+\.\d+\.\d+a\d+'; then
-        echo "IS_ALPHA=$version" >> build.env
+      if echo "$PACKAGE_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+a[0-9]+$'; then
+        echo "IS_ALPHA=true" >> build.env
+        echo "Alpha version detected - publish/release will be skipped."
       else
-        echo "IS_ALPHA=" >> build.env
+        echo "IS_ALPHA=false" >> build.env
       fi
   artifacts:
     paths:
@@ -36,64 +101,97 @@ build:
     reports:
       dotenv: build.env
     expire_in: 1 week
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "master"
-    - if: $CI_COMMIT_TAG
 
-test:
-  stage: test
-  image: python:3.12
-  needs: [build]
+publish-pypi:
+  stage: deploy
+  image: python:3.12-bookworm
+  needs:
+    - job: build
+      artifacts: true
   script:
-    - python -m pip install --upgrade pip
-    - pip install uv
-    - uv lock --check
-    - uv sync --group dev || pip install "pytest>=9.1.1" pyyaml pypdfium2 Pillow pikepdf "log21>=3.6.0"
-    - uv run pytest -v || python -m pytest -v
+    - |
+      if [ "$IS_ALPHA" = "true" ]; then
+        echo "Alpha version $PACKAGE_VERSION - skipping PyPI publish."
+        exit 0
+      fi
+      if [ -z "$PYPI_API_TOKEN" ]; then
+        echo "PYPI_API_TOKEN is not set - skipping PyPI publish."
+        exit 0
+      fi
+      # Non-release commits (docs, CI, chores) rebuild the current version:
+      # skip instead of failing on "file already exists".
+      RELEASED=$(python -c "import json,urllib.request; print(json.load(urllib.request.urlopen('https://pypi.org/pypi/pdf-helper/json'))['info']['version'])") || RELEASED="unknown"
+      if [ "$RELEASED" = "$PACKAGE_VERSION" ]; then
+        echo "pdf-helper $PACKAGE_VERSION is already on PyPI - skipping."
+        exit 0
+      fi
+    - uv publish --token "$PYPI_API_TOKEN" dist/*
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "master"
-    - if: $CI_COMMIT_TAG
+      when: on_success
+    - when: never
 
-test-minimal:
-  stage: test
-  image: python:3.12
-  needs: [build]
+publish-gitlab:
+  stage: deploy
+  image: python:3.12-bookworm
+  needs:
+    - job: build
+      artifacts: true
   script:
-    - python -m pip install --upgrade pip
-    - pip install uv
-    - uv sync --group dev
-    - uv pip uninstall -y pikepdf Pillow
-    - uv run --no-sync pytest tests/test_no_extras.py tests/test_utils.py tests/test_watermark.py -v
+    - |
+      if [ "$IS_ALPHA" = "true" ]; then
+        echo "Alpha version $PACKAGE_VERSION - skipping GitLab registry publish."
+        exit 0
+      fi
+      # Same already-released skip as publish-pypi: the tag existing means this
+      # version was already released. Uses python (http.client) since curl is
+      # not guaranteed in the image; a 404 means "not released yet".
+      TAG_STATUS=000
+      for _attempt in 1 2 3; do
+        TAG_STATUS=$(python -c "import os,http.client,urllib.parse; u=urllib.parse.urlsplit(os.environ['CI_API_V4_URL']); c=http.client.HTTPSConnection(u.hostname, timeout=15); c.request('GET', u.path+'/projects/'+os.environ['CI_PROJECT_ID']+'/repository/tags/'+os.environ['PACKAGE_VERSION']); print(c.getresponse().status)" 2>/dev/null)
+        TAG_STATUS=${TAG_STATUS:-000}
+        [ "$TAG_STATUS" = "200" ] || [ "$TAG_STATUS" = "404" ] && break
+        sleep 5
+      done
+      if [ "$TAG_STATUS" = "200" ]; then
+        echo "Tag $PACKAGE_VERSION exists - already released, skipping."
+        exit 0
+      fi
+    - uv publish --publish-url "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi" --username gitlab-ci-token --password "${CI_JOB_TOKEN}" dist/*
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "master"
-    - if: $CI_COMMIT_TAG
+      when: on_success
+    - when: never
 
 release:
-  stage: release
+  stage: deploy
+  # NOTE: the release: keyword needs the release-cli binary, which the
+  # python images do not ship; use GitLab's own release-cli image.
   image: registry.gitlab.com/gitlab-org/release-cli:latest
-  needs: [build, test, test-minimal]
+  # Best-effort: re-running on an already-released version fails because the
+  # tag exists. The publishes above are the critical artifacts and stay
+  # strict; a missed release is recovered by retrying the job.
+  allow_failure: true
+  needs:
+    - job: build
+      artifacts: true
   script:
-    - echo "Creating release $CI_COMMIT_TAG"
+    - |
+      if [ "$IS_ALPHA" = "true" ]; then
+        echo "Alpha version $PACKAGE_VERSION - skipping GitLab release."
+        exit 0
+      fi
+    - echo "Creating GitLab release $PACKAGE_VERSION"
   release:
-    tag_name: $CI_COMMIT_TAG
-    name: "v$CI_COMMIT_TAG"
-    description: "Release v$CI_COMMIT_TAG"
+    tag_name: $PACKAGE_VERSION
+    tag_message: 'pdf-helper $PACKAGE_VERSION'
+    name: 'pdf-helper $PACKAGE_VERSION'
+    description: 'See CHANGELOG.md for details.'
     assets:
       links:
-        - name: dist
-          url: "${CI_PROJECT_URL}/-/jobs/${CI_JOB_ID}/artifacts/download"
+        - name: 'Distribution archive'
+          url: '$CI_PROJECT_URL/-/jobs/artifacts/$CI_COMMIT_REF_NAME/download?job=build'
   rules:
-    - if: $CI_COMMIT_TAG && $CI_COMMIT_TAG !~ /a\d+$/
-
-publish:
-  stage: publish
-  image: python:3.12
-  needs: [build, test, test-minimal]
-  script:
-    - python -m pip install --upgrade pip uv
-    - uv publish --token "$PYPI_API_TOKEN"
-  rules:
-    - if: $CI_COMMIT_TAG && $CI_COMMIT_TAG !~ /a\d+$/
+    - if: $CI_COMMIT_BRANCH == "master"
+      when: on_success
+    - when: never
