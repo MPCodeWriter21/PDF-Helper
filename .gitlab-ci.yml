@@ -108,6 +108,8 @@ publish-pypi:
   needs:
     - job: build
       artifacts: true
+  before_script:
+    - pip install --quiet uv
   script:
     - |
       if [ "$IS_ALPHA" = "true" ]; then
@@ -137,6 +139,8 @@ publish-gitlab:
   needs:
     - job: build
       artifacts: true
+  before_script:
+    - pip install --quiet uv
   script:
     - |
       if [ "$IS_ALPHA" = "true" ]; then
