@@ -10,7 +10,6 @@ from pathlib import Path
 from collections.abc import Sequence
 
 import log21
-from log21.colors import RED, GREEN, RESET
 from log21.helper_types import Secret
 
 from . import (
@@ -87,6 +86,9 @@ def bundle_entry_point(
             'Check the file permissions and close any applications that may be using '
             'the file, then try again.'
         )
+        sys.exit(1)
+    except (ValueError, ImportError) as e:
+        log21.critical(str(e))
         sys.exit(1)
 
 
@@ -174,16 +176,6 @@ def pdf_to_image_entry_point(
     :param force: Force overwrite of output directory.
     :param verbose: Print verbose output.
     """
-    if importlib.util.find_spec('PIL') is None:
-        log21.error('PIL must be installed to use this feature.')
-        cmd = 'python -m pip install "Pillow>=10.1.0"'
-        answer = log21.input(
-            f'[{RED}?{RESET}] Do you want to install it? ({GREEN}{cmd}{RESET})'
-        )
-        if answer.lower().startswith('y'):
-            log21.print(f'[{GREEN}+{RESET}] Installing Pillow...')
-            os.system(cmd)
-        sys.exit(1)
     if not input_path.exists():
         log21.critical(f'Input file `{input_path}` does not exist.')
         sys.exit(1)
@@ -211,13 +203,17 @@ def pdf_to_image_entry_point(
     else:
         log21.info(f'Converting `{input_path}` to images...')
 
-    pdf_to_image(
-        input_path,
-        output_directory,
-        pages_to_convert_,
-        scale,
-        password.value if password is not None else None,
-    )
+    try:
+        pdf_to_image(
+            input_path,
+            output_directory,
+            pages_to_convert_,
+            scale,
+            password.value if password is not None else None,
+        )
+    except (ValueError, ImportError) as e:
+        log21.critical(str(e))
+        sys.exit(1)
     log21.info('\rDone!')
 
 
@@ -440,7 +436,7 @@ def add_watermark_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 
@@ -594,7 +590,7 @@ def replace_watermark_entry_point(
             'the file, then try again.'
         )
         sys.exit(1)
-    except ValueError as e:
+    except (ValueError, ImportError) as e:
         log21.critical(str(e))
         sys.exit(1)
 

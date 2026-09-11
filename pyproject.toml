@@ -12,7 +12,6 @@ urls = {Repository = "https://gitlab.com/CodeWriter21/pdf-helper", Issues = "htt
 dependencies = [
     "log21>=3.10.0",
     "pypdfium2>=4.30.0",
-    "Pillow>=11.0.0",
     "pyyaml>=6.0.3",
     "arabic-reshaper>=3.0.0",
     "python-bidi>=0.5",
@@ -21,13 +20,15 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=9.1.1"]
 pikepdf = ["pikepdf>=10"]
+pillow = ["Pillow>=11.0.0"]
 # Keep in sync with the feature extras above (test stays contributor-only).
-all = ["pikepdf>=10"]
+all = ["pikepdf>=10", "Pillow>=11.0.0"]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
     "pikepdf>=10",
+    "Pillow>=11.0.0",
 ]
 
 [project.scripts]

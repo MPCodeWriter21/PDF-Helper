@@ -233,7 +233,6 @@ source = { editable = "." }
 dependencies = [
     { name = "arabic-reshaper" },
     { name = "log21" },
-    { name = "pillow" },
     { name = "pypdfium2" },
     { name = "python-bidi" },
     { name = "pyyaml" },
@@ -242,9 +241,13 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "pikepdf" },
+    { name = "pillow" },
 ]
 pikepdf = [
     { name = "pikepdf" },
+]
+pillow = [
+    { name = "pillow" },
 ]
 test = [
     { name = "pytest" },
@@ -253,6 +256,7 @@ test = [
 [package.dev-dependencies]
 dev = [
     { name = "pikepdf" },
+    { name = "pillow" },
     { name = "pytest" },
 ]
 
@@ -262,17 +266,19 @@ requires-dist = [
     { name = "log21", specifier = ">=3.10.0" },
     { name = "pikepdf", marker = "extra == 'all'", specifier = ">=10" },
     { name = "pikepdf", marker = "extra == 'pikepdf'", specifier = ">=10" },
-    { name = "pillow", specifier = ">=11.0.0" },
+    { name = "pillow", marker = "extra == 'all'", specifier = ">=11.0.0" },
+    { name = "pillow", marker = "extra == 'pillow'", specifier = ">=11.0.0" },
     { name = "pypdfium2", specifier = ">=4.30.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.1.1" },
     { name = "python-bidi", specifier = ">=0.5" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
-provides-extras = ["test", "pikepdf", "all"]
+provides-extras = ["test", "pikepdf", "pillow", "all"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "pikepdf", specifier = ">=10" },
+    { name = "pillow", specifier = ">=11.0.0" },
     { name = "pytest", specifier = ">=9.1.1" },
 ]
 

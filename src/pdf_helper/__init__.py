@@ -16,7 +16,6 @@ import log21
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import arabic_reshaper
-from PIL import Image
 from pypdfium2 import PdfImage, PdfBitmap, PdfObject, PdfDocument
 from bidi.algorithm import get_display
 
@@ -24,6 +23,7 @@ from .utils import normalize_page_numbers
 
 if TYPE_CHECKING:
     import pikepdf
+    from PIL import Image
 
 
 def _require_pikepdf() -> ModuleType:
@@ -36,6 +36,17 @@ def _require_pikepdf() -> ModuleType:
             'Install it with: pip install "pdf-helper[pikepdf]"'
         ) from err
     return pikepdf
+
+
+def _require_pillow() -> None:
+    """Ensure Pillow is installed, pointing at the extra when it is missing."""
+    try:
+        import PIL  # noqa: F401 -- presence check only; callers import Image
+    except ImportError as err:
+        raise ImportError(
+            "This feature requires Pillow, which is not installed. "
+            'Install it with: pip install "pdf-helper[pillow]"'
+        ) from err
 
 
 __version__ = "0.7.0"
@@ -70,7 +81,8 @@ def bundle(
     """Bundle multiple files together.
 
     :param input_files: List of files to bundle together. Each file can be a PDF or an
-        image. Supported image formats are those supported by Pillow.
+        image. Supported image formats are those supported by Pillow, which image inputs
+        require (see `pdf-helper[pillow]`).
     :param output_stream: Output stream to write to.
     :param password: Password for encrypted PDF inputs (same for all files).
     :return: Number of pages in the bundled PDF.
@@ -84,6 +96,9 @@ def bundle(
                 writer.import_pages(reader)
                 reader.close()
             else:
+                _require_pillow()
+                from PIL import Image
+
                 image = Image.open(input_file)
                 bitmap = PdfBitmap.from_pil(image)
                 pdf_image = PdfImage.new(writer)
@@ -102,6 +117,9 @@ def bundle(
                 reader = _open_pdfium(input_file, password)
                 writer.import_pages(reader)
             except Exception:  # noqa: BLE001 -- input may be image bytes, not a PDF
+                _require_pillow()
+                from PIL import Image
+
                 image = Image.open(input_file)
                 bitmap = PdfBitmap.from_pil(image)
                 pdf_image = PdfImage.new(writer)
@@ -151,10 +169,15 @@ def image_to_pdf(
 ) -> int:
     """Convert images to a PDF file.
 
+    Requires Pillow (see `pdf-helper[pillow]`).
+
     :param input_files: List of images to convert.
     :param output_stream: Output stream to write to.
     :return: Number of pages in the output PDF
     """
+    _require_pillow()
+    from PIL import Image
+
     writer = PdfDocument.new()
     for input_file in input_files:
         log21.info(f"Adding {input_file}...")
@@ -220,12 +243,15 @@ def pdf_to_image(
 ) -> int:
     """Convert a PDF file to a series of images.
 
+    Requires Pillow (see `pdf-helper[pillow]`).
+
     :param input_file: PDF file to convert.
     :param output_directory: Directory to write images to.
     :param scale: Scale of each image.
     :param password: Password if the input file is encrypted.
     :return: Number of pages converted to image
     """
+    _require_pillow()
     if isinstance(input_file, str):
         input_file = Path(input_file)
     if isinstance(output_directory, str):
@@ -685,7 +711,7 @@ def _center_pivot_matrix(
     )
 
 
-def _apply_image_opacity(image: Image.Image, opacity: float) -> Image.Image:
+def _apply_image_opacity(image: "Image.Image", opacity: float) -> "Image.Image":
     """Return an RGBA copy of *image* with its alpha scaled by *opacity*."""
     image = image.convert("RGBA")
     if opacity >= 1.0:
@@ -726,7 +752,8 @@ def watermark_pdf(
     :param font_size: Font size of a text watermark.
     :param opacity: Opacity of the watermark. Between 0.0 and 1.0.
     :param rotation: Rotation of the watermark in degrees.
-    :param watermark_image: Image file to overlay as watermark.
+    :param watermark_image: Image file to overlay as watermark. Requires
+        Pillow (see `pdf-helper[pillow]`).
     :param image_scale: Scale factor applied to the watermark image.
     :param pages: 1-based pages to watermark. None means all pages.
     :param font: Font for a text watermark: path to a .ttf/.otf file or an
@@ -817,6 +844,9 @@ def watermark_pdf(
                     page.close()
         else:
             assert watermark_image is not None
+            _require_pillow()
+            from PIL import Image
+
             with Image.open(watermark_image) as handle:
                 stamp = _apply_image_opacity(handle, opacity)
                 if image_scale != 1.0:

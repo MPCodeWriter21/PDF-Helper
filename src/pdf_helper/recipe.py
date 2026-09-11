@@ -21,6 +21,7 @@ from . import (
     set_metadata as _set_metadata,
     watermark_pdf as _watermark_pdf,
     clear_metadata as _clear_metadata,
+    _require_pillow,
     clear_watermark_pdf as _clear_watermark_pdf,
     replace_watermark_pdf as _replace_watermark_pdf,
 )
@@ -306,6 +307,7 @@ def _import_into_writer(
         writer.import_pages(reader)
         reader.close()
     else:
+        _require_pillow()
         from PIL import Image
 
         image = Image.open(path)

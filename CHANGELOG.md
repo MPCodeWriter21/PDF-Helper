@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pikepdf` is now optional (`pip install "pdf-helper[pikepdf]"`): metadata,
   encryption, and automatic metadata stamping need it; everything else works
   without it, with a clear install prompt when a feature requires it
+- `Pillow` is now optional (`pip install "pdf-helper[pillow]"`): rendering,
+  image watermarks, and image bundling/conversion need it; PDF-only work
+  (including text watermarks) works without it
 
 ### Changed
 

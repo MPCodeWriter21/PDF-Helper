@@ -64,7 +64,7 @@ test-minimal:
     - python -m pip install --upgrade pip
     - pip install uv
     - uv sync --group dev
-    - uv pip uninstall -y pikepdf
+    - uv pip uninstall -y pikepdf Pillow
     - uv run --no-sync pytest tests/test_no_extras.py tests/test_utils.py tests/test_watermark.py -v
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"

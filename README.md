@@ -48,14 +48,21 @@ metadata stamping) need the optional `pikepdf` dependency:
 pip install "pdf-helper[pikepdf]"
 ```
 
+Image operations (rendering pages to images, image watermarks, bundling or
+converting image files) need the optional `Pillow` dependency:
+
+```bash
+pip install "pdf-helper[pillow]"
+```
+
 Or everything at once:
 
 ```bash
 pip install "pdf-helper[all]"
 ```
 
-Everything else — bundling, splitting, watermarking, rendering, text
-extraction, and recipes not using those operations — works without it. If
+Everything else — bundling PDFs, splitting, text watermarking, text
+extraction, and recipes not using those operations — works without them. If
 a feature needs the missing extra, the command fails with the install
 instruction above instead of a traceback.
 

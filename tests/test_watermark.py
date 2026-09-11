@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pytest
-from PIL import Image
 from pypdfium2 import PdfDocument
 
 from pdf_helper import watermark_pdf, clear_watermark_pdf, replace_watermark_pdf
@@ -38,6 +37,9 @@ def test_watermark_text_pages_subset(test_pdf: Path, tmp_path: Path) -> None:
 
 
 def test_watermark_image_overlay(test_pdf: Path, tmp_path: Path) -> None:
+    pytest.importorskip("PIL.Image")
+    from PIL import Image
+
     logo = tmp_path / "logo.png"
     Image.new("RGBA", (200, 80), (255, 0, 0, 255)).save(logo)
     out = tmp_path / "wm.pdf"
@@ -78,6 +80,7 @@ def test_watermark_validates_options(test_pdf: Path, tmp_path: Path) -> None:
 
 
 def test_watermark_centered(test_pdf: Path, tmp_path: Path) -> None:
+    pytest.importorskip("PIL")
     out = tmp_path / "wm.pdf"
     watermark_pdf(
         test_pdf,
@@ -287,6 +290,9 @@ def test_replace_watermark(test_pdf: Path, tmp_path: Path) -> None:
 
 
 def test_clear_watermark_image(test_pdf: Path, tmp_path: Path) -> None:
+    pytest.importorskip("PIL.Image")
+    from PIL import Image
+
     logo = tmp_path / "logo.png"
     Image.new("RGBA", (200, 80), (255, 0, 0, 255)).save(logo)
     marked = tmp_path / "marked.pdf"
