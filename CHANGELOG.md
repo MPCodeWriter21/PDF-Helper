@@ -35,8 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Default watermark font is now Arial when installed (broad multi-script
   coverage) instead of built-in Helvetica (Latin only)
-- Upgraded `log21` 3.7.0 → 3.11.0 (native `version=` powers `--version`;
-  `Color` helper type powers watermark `--color`)
+- Upgraded `log21` 3.7.0 → 3.12.0 (native `version=` powers `--version`;
+  `Color` helper type powers watermark `--color`; group help text describes
+  the `watermark`/`metadata` commands in `--help`)
 
 [0.7.0]
 -------

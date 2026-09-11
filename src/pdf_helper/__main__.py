@@ -1102,6 +1102,7 @@ def main() -> None:
                 'remove-pages': remove_pages_entry_point,
                 'to-image': pdf_to_image_entry_point,
                 'watermark': {
+                    '_help': 'Add, clear, or replace PDF watermarks.',
                     'add': add_watermark_entry_point,
                     'clear': clear_watermark_entry_point,
                     'replace': replace_watermark_entry_point,
@@ -1114,6 +1115,7 @@ def main() -> None:
                 'encrypt': encrypt_entry_point,
                 'decrypt': decrypt_entry_point,
                 'metadata': {
+                    '_help': 'Show, clear, or edit PDF metadata.',
                     'show': show_metadata_entry_point,
                     'clear': clear_metadata_entry_point,
                     'edit': edit_metadata_entry_point,
