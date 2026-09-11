@@ -98,6 +98,8 @@
               "pdf_to_image",
               "extract_text",
               "watermark",
+              "clear_watermark",
+              "replace_watermark",
               "encrypt",
               "decrypt",
               "metadata",
@@ -208,7 +210,11 @@
           },
           "text": {
             "type": "string",
-            "description": "Watermark text content (used by watermark, alternative to image)"
+            "description": "Watermark text content (used by watermark, replace_watermark; filter for clear_watermark)"
+          },
+          "remove_text": {
+            "type": "string",
+            "description": "Old text to strip in replace_watermark (marked watermarks are always removed)"
           },
           "image": {
             "type": "string",
@@ -217,34 +223,34 @@
           "image_scale": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "Scale factor applied to the watermark image (used by watermark)",
+            "description": "Scale factor applied to the watermark image (used by watermark, replace_watermark)",
             "default": 1.0
           },
           "position": {
             "type": "string",
-            "description": "Watermark position like 'center', 'top-left', '50% 50%' (used by watermark)",
+            "description": "Watermark position like 'center', 'top-left', '50% 50%' (used by watermark, replace_watermark)",
             "default": "center"
           },
           "opacity": {
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "description": "Watermark opacity 0.0-1.0 (used by watermark)",
+            "description": "Watermark opacity 0.0-1.0 (used by watermark, replace_watermark)",
             "default": 0.1
           },
           "rotation": {
             "type": "number",
-            "description": "Watermark rotation in degrees (used by watermark)",
+            "description": "Watermark rotation in degrees (used by watermark, replace_watermark)",
             "default": 45.0
           },
           "font_size": {
             "type": "integer",
-            "description": "Watermark font size (used by watermark)",
+            "description": "Watermark font size (used by watermark, replace_watermark)",
             "default": 36
           },
           "font": {
             "type": "string",
-            "description": "Watermark font: path to a .ttf/.otf file or an installed font name like 'Arial' (used by watermark)"
+            "description": "Watermark font: path to a .ttf/.otf file or an installed font name like 'Arial' (used by watermark, replace_watermark)"
           },
           "password": {
             "oneOf": [

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `watermark` command group (`add`/`clear`/`replace`, replacing the
+  `add-watermark` command): watermarks carry an invisible mark so `clear` removes
+  exactly pdf-helper's own, `text` filters strip matching text, and
+  `replace` swaps in one pass — with `clear_watermark`/`replace_watermark`
+  recipe operations to match
 - `--version`/`-V` flag reporting pdf-helper, Python, and engine versions
   (via native log21 `version=` support)
 - `pikepdf` is now optional (`pip install "pdf-helper[pikepdf]"`): metadata,

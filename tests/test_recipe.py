@@ -8,7 +8,12 @@ import yaml
 import pytest
 from pypdfium2 import PdfDocument, PdfiumError
 
-from pdf_helper import encrypt_pdf, get_metadata, set_metadata
+from pdf_helper import (
+    encrypt_pdf,
+    get_metadata,
+    set_metadata,
+    watermark_pdf as _core_watermark_pdf,
+)
 from tests.conftest import make_recipe
 from pdf_helper.recipe import (
     OPERATIONS,
@@ -26,6 +31,8 @@ from pdf_helper.recipe import (
     _handle_extract_text,
     _handle_remove_pages,
     _handle_clear_metadata,
+    _handle_clear_watermark,
+    _handle_replace_watermark,
 )
 
 # yapf: enable
@@ -436,6 +443,81 @@ def test_handle_watermark_integration(test_pdf: Path, tmp_path: Path) -> None:
     reader.close()
 
 
+def test_handle_clear_watermark_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "text": "OLD",
+        "pages": "1:2",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._clear_watermark_pdf") as mock:
+        result = _handle_clear_watermark(ctx, step)
+    mock.assert_called_once_with("in.pdf", "out.pdf", "OLD", [1, 2], None)
+    assert result == "out.pdf"
+
+
+def test_handle_clear_watermark_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    marked = tmp_path / "marked.pdf"
+    _core_watermark_pdf(str(test_pdf), str(marked), "GONE")
+    out = tmp_path / "out.pdf"
+    step = {"input": str(marked), "output": str(out)}
+    result = _handle_clear_watermark(ctx, step)
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    assert "GONE" not in reader.get_page(0).get_textpage().get_text_bounded()
+    reader.close()
+
+
+def test_handle_replace_watermark_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "text": "NEW",
+        "remove_text": "OLD",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._replace_watermark_pdf") as mock:
+        result = _handle_replace_watermark(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        "NEW",
+        "center",
+        36,
+        0.1,
+        45.0,
+        watermark_image=None,
+        image_scale=1.0,
+        pages=None,
+        font=None,
+        remove_text="OLD",
+        password=None,
+    )
+    assert result == "out.pdf"
+
+
+def test_handle_replace_watermark_integration(test_pdf: Path, tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    marked = tmp_path / "marked.pdf"
+    _core_watermark_pdf(str(test_pdf), str(marked), "OLD")
+    out = tmp_path / "out.pdf"
+    step = {
+        "input": str(marked),
+        "text": "NEW",
+        "remove_text": "OLD",
+        "output": str(out),
+    }
+    result = _handle_replace_watermark(ctx, step)
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    text = reader.get_page(0).get_textpage().get_text_bounded()
+    assert "NEW" in text
+    assert "OLD" not in text
+    reader.close()
+
+
 def test_handle_watermark_font_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
     step = {
@@ -597,6 +679,8 @@ def test_all_operations_registered() -> None:
         "pdf_to_image",
         "extract_text",
         "watermark",
+        "clear_watermark",
+        "replace_watermark",
         "encrypt",
         "decrypt",
         "metadata",

@@ -147,15 +147,24 @@ Overlay selectable vector text or an image file on PDF pages:
 
 ```bash
 # E.g. Stamp diagonal DRAFT text across all pages
-pdf-helper add-watermark my-pdf.pdf watermarked.pdf DRAFT
+pdf-helper watermark add my-pdf.pdf watermarked.pdf DRAFT
 
-# E.g. Overlay a logo in the bottom-right corner of pages 1-3
-pdf-helper add-watermark my-pdf.pdf watermarked.pdf --watermark-image logo.png \
+# E.g. Overlay a logo in the bottom-right corner of pages 1:3
+pdf-helper watermark add my-pdf.pdf watermarked.pdf --watermark-image logo.png \
     --position bottom-right --image-scale 0.5 --pages 1:3
 
 # E.g. Stamp text with a custom font (file path or installed name like Arial)
-pdf-helper add-watermark my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
+pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
+
+# E.g. Remove watermarks added by pdf-helper
+pdf-helper watermark clear watermarked.pdf clean.pdf
+
+# E.g. Swap one watermark for another in a single run
+pdf-helper watermark replace watermarked.pdf new.pdf NEWMARK --remove-text DRAFT
 ```
+
+Watermarks placed by pdf-helper carry an invisible mark, so `clear` removes exactly
+those; with `text`, matching text objects are stripped too (best effort).
 
 Not sure which fonts are available? Query them (`name` or `path` both work
 with `--font`):
@@ -338,6 +347,8 @@ steps:
 | `pdf_to_image` | Available | Render pages as PNG images |
 | `extract_text` | Available | Extract text content |
 | `watermark` | Available | Overlay vector text (`text`) or an image (`image`) |
+| `clear_watermark` | Available | Remove pdf-helper watermarks (plus `text` matches) |
+| `replace_watermark` | Available | Clear old watermarks and add new ones in one run |
 | `encrypt` | Available | Password-protect PDF (AES-256/128, RC4) |
 | `decrypt` | Available | Remove password protection |
 | `metadata` | Available | Set title/author/keywords (+creator/dates) |

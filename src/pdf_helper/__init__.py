@@ -41,6 +41,7 @@ __version__ = "0.7.0"
 __all__ = [
     "bundle",
     "clear_metadata",
+    "clear_watermark_pdf",
     "decrypt_pdf",
     "encrypt_pdf",
     "extract_text",
@@ -52,6 +53,7 @@ __all__ = [
     "parse_pdf_date",
     "pdf_to_image",
     "remove_pages",
+    "replace_watermark_pdf",
     "set_metadata",
     "split_pdf",
     "watermark_pdf",
@@ -389,6 +391,35 @@ def _watermark_set_text(obj: object, text: str) -> None:
         raise ValueError(f"Could not set watermark text: {text!r}")
 
 
+#: Page-object mark identifying watermarks placed by pdf-helper.
+WATERMARK_MARK = "PDFHelperWatermark"
+
+
+def _mark_watermark_object(raw: object) -> None:
+    """Tag a raw page object as a pdf-helper watermark."""
+    if not pdfium_c.FPDFPageObj_AddMark(raw, WATERMARK_MARK.encode("utf-8")):
+        raise ValueError("Could not mark watermark object.")
+
+
+def _watermark_object_marked(obj: PdfObject) -> bool:
+    """Whether a page object carries the pdf-helper watermark mark."""
+    count = pdfium_c.FPDFPageObj_CountMarks(obj)
+    for index in range(count):
+        mark = pdfium_c.FPDFPageObj_GetMark(obj, index)
+        buffer = (ctypes.c_ushort * 64)()
+        length = ctypes.c_ulong(0)
+        if not pdfium_c.FPDFPageObjMark_GetName(
+            mark, buffer, len(buffer), ctypes.byref(length)
+        ):
+            continue
+        name = bytes(buffer)[: max((length.value - 1) * 2, 0)].decode(
+            "utf-16-le", errors="ignore"
+        )
+        if name.rstrip("\x00") == WATERMARK_MARK:
+            return True
+    return False
+
+
 def _estimate_text_size(text: str, font_size: int) -> tuple[float, float]:
     """Roughly estimate vector watermark dimensions in PDF points.
 
@@ -565,6 +596,22 @@ def list_fonts(query: str | None = None) -> list[tuple[str, str]]:
     )
 
 
+def _resolve_target_pages(
+    pages: Collection[int | tuple[int, int]] | None,
+    page_count: int,
+    input_file: object,
+) -> set[int] | None:
+    """Validate/normalize 1-based page selections; None means all pages."""
+    if pages is None:
+        return None
+    targets = sorted(set(normalize_page_numbers(pages, page_count)))
+    if targets and targets[0] < 1:
+        raise ValueError("Pages must be >= 1")
+    if targets and targets[-1] > page_count:
+        raise ValueError(f"Page {targets[-1]} does not exist in `{input_file}`")
+    return set(targets)
+
+
 def _watermark_text_bounds(raw: object) -> tuple[float, float, float, float] | None:
     """Measure a page-resident text object; None if bounds are unavailable."""
     left, bottom, right, top = (ctypes.c_float() for _ in range(4))
@@ -610,7 +657,7 @@ def watermark_pdf(
     rotation: float = -45.0,
     watermark_image: str | Path | io.BytesIO | None = None,
     image_scale: float = 0.5,
-    pages: Collection[int] | None = None,
+    pages: Collection[int | tuple[int, int]] | None = None,
     font: str | Path | None = None,
     password: str | None = None,
 ) -> int:
@@ -654,14 +701,8 @@ def watermark_pdf(
     reader = _open_pdfium(input_file, password)
     writer = PdfDocument.new()
     try:
-        if pages is not None:
-            pages = sorted(set(normalize_page_numbers(pages, len(reader))))
-            if pages and pages[0] < 1:
-                raise ValueError("Pages must be >= 1")
-            if pages and pages[-1] > len(reader):
-                raise ValueError(f"Page {pages[-1]} does not exist in `{input_file}`")
+        targets = _resolve_target_pages(pages, len(reader), input_file)
         writer.import_pages(reader)
-        targets = set(pages) if pages is not None else None
 
         # Keep wrappers alive until the document is saved.
         owned: list = []
@@ -691,6 +732,7 @@ def watermark_pdf(
                         raise ValueError("Could not create watermark text object.")
                     _watermark_set_text(raw, str(watermark_text))
                     pdfium_c.FPDFPageObj_SetFillColor(raw, 0, 0, 0, alpha)
+                    _mark_watermark_object(raw)
                     obj = PdfObject(raw, page=None, pdf=writer)
                     owned.append(obj)
                     page.insert_obj(obj)
@@ -758,6 +800,7 @@ def watermark_pdf(
                         pdf_image = PdfImage.new(writer)
                         pdf_image.set_bitmap(bitmap)
                         pdf_image.set_matrix(matrix)
+                        _mark_watermark_object(pdf_image.raw)
                         owned.append(pdf_image)
                         page.insert_obj(pdf_image)
                         page.gen_content()
@@ -771,6 +814,109 @@ def watermark_pdf(
     finally:
         writer.close()
         reader.close()
+    _stamp_output_metadata(output_file, input_file, password)
+    return count
+
+
+def _watermark_object_text(obj: PdfObject, page: pdfium.PdfPage) -> str:
+    """Best-effort text of a single text page object."""
+    try:
+        left, bottom, right, top = obj.get_bounds()
+        return page.get_textpage().get_text_bounded(
+            left=left, bottom=bottom, right=right, top=top
+        )
+    except Exception:  # noqa: BLE001 -- unreadable objects simply don't match
+        return ""
+
+
+def clear_watermark_pdf(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    output_file: str | Path,
+    text: str | None = None,
+    pages: Collection[int | tuple[int, int]] | None = None,
+    password: str | None = None,
+) -> int:
+    """Remove watermarks from a PDF file.
+
+    Always removes watermarks placed by pdf-helper (marked objects). When `text` is
+    given, text objects containing it are removed as well, which also strips matching
+    foreign text (use carefully).
+
+    :param input_file: PDF file to clear watermarks from.
+    :param output_file: Path to write the cleared PDF file to.
+    :param text: Optional text filter for unmarked text objects.
+    :param pages: 1-based pages to clear. None means all pages.
+    :param password: Password if the input file is encrypted.
+    :return: Number of watermark objects removed.
+    """
+    reader = _open_pdfium(input_file, password)
+    writer = PdfDocument.new()
+    try:
+        targets = _resolve_target_pages(pages, len(reader), input_file)
+        writer.import_pages(reader)
+        removed = 0
+        for i in range(len(writer)):
+            if targets is not None and (i + 1) not in targets:
+                continue
+            page = writer.get_page(i)
+            try:
+                victims = [
+                    obj
+                    for obj in page.get_objects()
+                    if _watermark_object_marked(obj)
+                    or (
+                        text is not None
+                        and obj.type == pdfium_c.FPDF_PAGEOBJ_TEXT
+                        and text in _watermark_object_text(obj, page)
+                    )
+                ]
+                for obj in victims:
+                    page.remove_obj(obj)
+                    obj.close()
+                    removed += 1
+                if victims:
+                    page.gen_content()
+            finally:
+                page.close()
+        writer.save(output_file, version=reader.get_version())
+    finally:
+        writer.close()
+        reader.close()
+    _stamp_output_metadata(output_file, input_file, password)
+    return removed
+
+
+def replace_watermark_pdf(
+    input_file: str | Path | io.BytesIO | io.TextIOWrapper,
+    output_file: str | Path,
+    watermark_text: str | None = None,
+    position: str = "center",
+    font_size: int = 36,
+    opacity: float = 0.2,
+    rotation: float = -45.0,
+    watermark_image: str | Path | io.BytesIO | None = None,
+    image_scale: float = 0.5,
+    pages: Collection[int | tuple[int, int]] | None = None,
+    font: str | Path | None = None,
+    remove_text: str | None = None,
+    password: str | None = None,
+) -> int:
+    """Replace watermarks: clear old ones, then add new ones (see both)."""
+    middle = io.BytesIO()
+    clear_watermark_pdf(input_file, middle, remove_text, pages, password)
+    count = watermark_pdf(
+        middle,
+        output_file,
+        watermark_text,
+        position,
+        font_size,
+        opacity,
+        rotation,
+        watermark_image=watermark_image,
+        image_scale=image_scale,
+        pages=pages,
+        font=font,
+    )
     _stamp_output_metadata(output_file, input_file, password)
     return count
 

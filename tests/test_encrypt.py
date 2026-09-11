@@ -161,5 +161,5 @@ def test_cli_encrypted_input_clean_error(
     enc = tmp_path / "enc.pdf"
     encrypt_pdf(test_pdf, enc, "secret")
     with pytest.raises(SystemExit):
-        cli.watermark_pdf_entry_point(enc, tmp_path / "out.pdf", "X")
+        cli.add_watermark_entry_point(enc, tmp_path / "out.pdf", "X")
     assert any("password protected" in message for message in messages)

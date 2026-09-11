@@ -26,6 +26,8 @@ from . import (
     set_metadata,
     watermark_pdf,
     clear_metadata,
+    clear_watermark_pdf,
+    replace_watermark_pdf,
 )
 from .utils import parse_pages
 from .recipe import RecipeError, run_recipe, get_custom_recipe, list_custom_recipes
@@ -355,7 +357,7 @@ def split_pdf_entry_point(
         log21.info(f'Split {input_path} to {number_of_pdfs} PDF files!')
 
 
-def watermark_pdf_entry_point(
+def add_watermark_entry_point(
     input_path: Path,
     output_path: Path,
     watermark_text: str | None = None,
@@ -427,6 +429,158 @@ def watermark_pdf_entry_point(
         )
         log21.info(
             f'Added watermark to {number_of_pages} page' +
+            ('s' if number_of_pages > 1 else '') + '!'
+        )
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
+def clear_watermark_entry_point(
+    input_path: Path,
+    output_path: Path,
+    /,
+    text: str | None = None,
+    pages: str | None = None,
+    password: PasswordSecret | None = None,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Remove watermarks from a PDF file.
+
+    Always removes watermarks placed by pdf-helper. With `text`, text
+    objects containing it are removed as well (best effort, use carefully).
+
+    :param input_path: Path to PDF file to clear watermarks from.
+    :param output_path: Path to write cleared PDF file to.
+    :param text: Optional text filter for unmarked text objects.
+    :param pages: Comma-separated list of 1-based pages to clear.
+        Example: '1:5,7,9:11'. All pages when omitted.
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    pages_ = None
+    if pages:
+        try:
+            pages_ = parse_pages(pages)
+        except ValueError:
+            log21.critical(f'Invalid pages string: `{pages}`')
+            sys.exit(1)
+
+    log21.info(f'Clearing watermarks on `{input_path}`...')
+    try:
+        removed = clear_watermark_pdf(
+            input_path, output_path, text, pages_,
+            password.value if password is not None else None,
+        )
+        log21.info(f'Removed {removed} watermark(s).')
+    except PermissionError:
+        log21.critical(
+            f'Cannot write to output file `{output_path}`.\n'
+            'Check the file permissions and close any applications that may be using '
+            'the file, then try again.'
+        )
+        sys.exit(1)
+    except ValueError as e:
+        log21.critical(str(e))
+        sys.exit(1)
+
+
+def replace_watermark_entry_point(
+    input_path: Path,
+    output_path: Path,
+    watermark_text: str | None = None,
+    /,
+    position: str = 'center',
+    font_size: int = 36,
+    opacity: float = 0.2,
+    rotation: float = -45.0,
+    watermark_image: Path | None = None,
+    image_scale: float = 0.5,
+    pages: str | None = None,
+    font: str | None = None,
+    remove_text: str | None = None,
+    password: PasswordSecret | None = None,
+    force: bool = False,
+    verbose: bool = False
+) -> None:
+    """Replace watermarks: clear old ones, then add new ones (see both).
+
+    Provide exactly one of watermark_text or watermark_image for the new
+    watermark; remove_text filters which old text to strip (marked
+    watermarks are always removed).
+
+    :param input_path: Path to PDF file to replace watermarks on.
+    :param output_path: Path to write PDF file to.
+    :param watermark_text: Text to use as the new watermark.
+    :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
+        '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
+        You can also use absolute values like '100 100'.
+        Note: The position is relative to the top-left of the watermark.
+    :param font_size: Font size of watermark text.
+    :param opacity: Opacity of watermark. Between 0.0 and 1.0.
+    :param rotation: Rotation of watermark in degrees.
+    :param watermark_image: Image file to overlay as watermark.
+    :param image_scale: Scale factor applied to the watermark image.
+    :param pages: Comma-separated list of 1-based pages.
+        Example: '1:5,7,9:11'. All pages when omitted.
+    :param font: Font for a text watermark: path to a .ttf/.otf file or an
+        installed font name like 'Arial'. Built-in Helvetica when omitted.
+    :param remove_text: Text filter for old unmarked text watermarks.
+    :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
+    :param force: Force overwrite of output file.
+    :param verbose: Print verbose output.
+    """
+    if not input_path.exists():
+        log21.critical(f'Input file `{input_path}` does not exist.')
+        sys.exit(1)
+    if output_path.exists() and not force:
+        log21.critical('Output file already exists.')
+        sys.exit(1)
+    if input_path.absolute() == output_path.absolute():
+        log21.critical('Input and output files cannot be the same.')
+        sys.exit(1)
+    if verbose:
+        log21.basic_config(level=log21.INFO)
+
+    pages_ = None
+    if pages:
+        try:
+            pages_ = parse_pages(pages)
+        except ValueError:
+            log21.critical(f'Invalid pages string: `{pages}`')
+            sys.exit(1)
+
+    log21.info(f'Replacing watermarks on `{input_path}`...')
+    try:
+        number_of_pages = replace_watermark_pdf(
+            input_path, output_path, watermark_text, position, font_size, opacity,
+            rotation, watermark_image=watermark_image, image_scale=image_scale,
+            pages=pages_, font=font, remove_text=remove_text,
+            password=password.value if password is not None else None,
+        )
+        log21.info(
+            f'Replaced watermarks on {number_of_pages} page' +
             ('s' if number_of_pages > 1 else '') + '!'
         )
     except PermissionError:
@@ -937,7 +1091,11 @@ def main() -> None:
                 'bundle': bundle_entry_point,
                 'remove-pages': remove_pages_entry_point,
                 'to-image': pdf_to_image_entry_point,
-                'add-watermark': watermark_pdf_entry_point,
+                'watermark': {
+                    'add': add_watermark_entry_point,
+                    'clear': clear_watermark_entry_point,
+                    'replace': replace_watermark_entry_point,
+                },
                 'list-fonts': list_fonts_entry_point,
                 'extract-text': extract_text_entry_point,
                 'split': split_pdf_entry_point,

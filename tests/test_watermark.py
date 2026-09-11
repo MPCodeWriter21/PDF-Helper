@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 from pypdfium2 import PdfDocument
 
-from pdf_helper import watermark_pdf
+from pdf_helper import watermark_pdf, clear_watermark_pdf, replace_watermark_pdf
 from pdf_helper.utils import parse_position
 
 
@@ -207,3 +207,88 @@ def test_list_fonts_query(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert [name for name, _ in list_fonts("test")] == ["Testface"]
     assert [name for name, _ in list_fonts("OTHER")] == ["Other"]
     assert list_fonts("no such font") == []
+
+
+def _text_fixture(tmp_path: Path) -> Path:
+    """PDF with real (unmarked) text content for filter tests."""
+    import ctypes
+
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+
+    path = tmp_path / "text.pdf"
+    doc = pdfium.PdfDocument.new()
+    page = doc.new_page(612, 792)
+    for index, line in enumerate(["keep this line", "remove TARGETWORD here"]):
+        raw = pdfium_c.FPDFPageObj_NewTextObj(doc, b"Helvetica", 12.0)
+        enc = (line + "\x00").encode("utf-16-le")
+        pdfium_c.FPDFText_SetText(
+            raw, ctypes.cast(enc, ctypes.POINTER(ctypes.c_ushort))
+        )
+        pdfium_c.FPDFPageObj_SetMatrix(
+            raw, pdfium.PdfMatrix().translate(72, 700 - index * 20)
+        )
+        obj = pdfium.PdfObject(raw, page=None, pdf=doc)
+        page.insert_obj(obj)
+    page.gen_content()
+    doc.save(str(path))
+    page.close()
+    doc.close()
+    return path
+
+
+def test_clear_watermark_round_trip(test_pdf: Path, tmp_path: Path) -> None:
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, "STAMPME")
+    out = tmp_path / "cleared.pdf"
+    assert clear_watermark_pdf(marked, out) == 5
+    texts = _texts(out)
+    assert all("STAMPME" not in text for text in texts)
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    reader.close()
+
+
+def test_clear_watermark_preserves_content(tmp_path: Path) -> None:
+    from pdf_helper import extract_text
+
+    src = _text_fixture(tmp_path)
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(src, marked, "STAMPME")
+    before = extract_text(marked)
+    out = tmp_path / "cleared.pdf"
+    clear_watermark_pdf(marked, out)
+    after = extract_text(out)
+    assert "STAMPME" not in after
+    assert "keep this line" in after
+    for line in before.splitlines():
+        if "STAMPME" not in line and line.strip():
+            assert line.strip() in after
+
+
+def test_clear_watermark_text_filter(tmp_path: Path) -> None:
+    src = _text_fixture(tmp_path)
+    out = tmp_path / "cleared.pdf"
+    assert clear_watermark_pdf(src, out, text="TARGETWORD") == 1
+    texts = _texts(out)
+    assert all("TARGETWORD" not in text for text in texts)
+    assert any("keep this line" in text for text in texts)
+
+
+def test_replace_watermark(test_pdf: Path, tmp_path: Path) -> None:
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, "OLDMARK")
+    out = tmp_path / "replaced.pdf"
+    count = replace_watermark_pdf(marked, out, "NEWMARK", remove_text="OLDMARK")
+    assert count == 5
+    texts = _texts(out)
+    assert all("NEWMARK" in text for text in texts)
+    assert all("OLDMARK" not in text for text in texts)
+
+
+def test_clear_watermark_image(test_pdf: Path, tmp_path: Path) -> None:
+    logo = tmp_path / "logo.png"
+    Image.new("RGBA", (200, 80), (255, 0, 0, 255)).save(logo)
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, watermark_image=logo)
+    assert clear_watermark_pdf(marked, tmp_path / "cleared.pdf") == 5

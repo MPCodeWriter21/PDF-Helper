@@ -21,6 +21,8 @@ from . import (
     set_metadata as _set_metadata,
     watermark_pdf as _watermark_pdf,
     clear_metadata as _clear_metadata,
+    clear_watermark_pdf as _clear_watermark_pdf,
+    replace_watermark_pdf as _replace_watermark_pdf,
 )
 from .utils import parse_pages
 
@@ -427,6 +429,60 @@ def _handle_watermark(ctx: Context, step: dict) -> str:
     return str(output)
 
 
+def _handle_clear_watermark(ctx: Context, step: dict) -> str:
+    input_file = ctx.resolve(step["input"])
+    output = ctx.resolve(step["output"])
+    text = step.get("text")
+    pages_spec = step.get("pages")
+    pages = parse_pages(pages_spec) if isinstance(pages_spec, str) else pages_spec
+    password = ctx.resolve(step.get("password"))
+
+    ctx.ensure_parent(output)
+    log21.info(f"Clearing watermarks on '{input_file}'...")
+    _clear_watermark_pdf(input_file, output, text, pages, password)
+    return str(output)
+
+
+def _handle_replace_watermark(ctx: Context, step: dict) -> str:
+    input_file = ctx.resolve(step["input"])
+    output = ctx.resolve(step["output"])
+    text = step.get("text")
+    image = step.get("image")
+    if image is not None:
+        image = ctx.resolve(image)
+    position = step.get("position", "center")
+    opacity = step.get("opacity", 0.1)
+    rotation = step.get("rotation", 45.0)
+    font_size = step.get("font_size", 36)
+    image_scale = step.get("image_scale", 1.0)
+    pages_spec = step.get("pages")
+    pages = parse_pages(pages_spec) if isinstance(pages_spec, str) else pages_spec
+    font = step.get("font")
+    if font is not None:
+        font = ctx.resolve(font)
+    remove_text = step.get("remove_text")
+    password = ctx.resolve(step.get("password"))
+
+    ctx.ensure_parent(output)
+    log21.info(f"Replacing watermarks on '{input_file}'...")
+    _replace_watermark_pdf(
+        input_file,
+        output,
+        text,
+        position,
+        font_size,
+        opacity,
+        rotation,
+        watermark_image=image,
+        image_scale=image_scale,
+        pages=pages,
+        font=font,
+        remove_text=remove_text,
+        password=password,
+    )
+    return str(output)
+
+
 def _handle_encrypt(ctx: Context, step: dict) -> str:
     input_file = ctx.resolve(step["input"])
     output = ctx.resolve(step["output"])
@@ -508,6 +564,8 @@ OPERATIONS = {
     "pdf_to_image": _handle_to_image,
     "extract_text": _handle_extract_text,
     "watermark": _handle_watermark,
+    "clear_watermark": _handle_clear_watermark,
+    "replace_watermark": _handle_replace_watermark,
     "encrypt": _handle_encrypt,
     "decrypt": _handle_decrypt,
     "metadata": _handle_metadata,
