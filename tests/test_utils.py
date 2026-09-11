@@ -63,3 +63,48 @@ def test_remove_pages_negative(test_pdf, tmp_path) -> None:
     reader = PdfDocument(str(out2))
     assert len(reader) == 1
     reader.close()
+
+
+def test_remove_all_pages_rejected(test_pdf, tmp_path) -> None:
+    from pdf_helper import remove_pages
+
+    with pytest.raises(ValueError, match="remove all pages"):
+        remove_pages(test_pdf, [1, 2, 3, 4, 5], tmp_path / "out.pdf")
+
+
+def test_bundle_empty_rejected(tmp_path) -> None:
+    from pdf_helper import bundle
+
+    with (
+        open(str(tmp_path / "out.pdf"), "wb") as stream,
+        pytest.raises(ValueError, match="at least one input"),
+    ):
+        bundle([], stream)
+
+
+def test_split_every_page_by_default(test_pdf, tmp_path) -> None:
+    from pypdfium2 import PdfDocument
+
+    from pdf_helper import split_pdf
+
+    out_dir = tmp_path / "parts"
+    assert split_pdf(test_pdf, out_dir, None) == 5
+    parts = sorted(out_dir.glob("*.pdf"))
+    assert len(parts) == 5
+    for part in parts:
+        reader = PdfDocument(str(part))
+        assert len(reader) == 1
+        reader.close()
+
+
+def test_extract_text_releases_input(test_pdf, tmp_path) -> None:
+    import shutil
+
+    from pdf_helper import extract_text
+
+    copy = tmp_path / "copy.pdf"
+    shutil.copy(test_pdf, copy)
+    extract_text(copy)
+    # On Windows an open PDF stays locked; deleting proves it was closed.
+    copy.unlink()
+    assert not copy.exists()

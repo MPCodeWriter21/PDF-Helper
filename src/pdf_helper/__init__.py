@@ -87,6 +87,8 @@ def bundle(
     :param password: Password for encrypted PDF inputs (same for all files).
     :return: Number of pages in the bundled PDF.
     """
+    if not input_files:
+        raise ValueError("Provide at least one input file to bundle.")
     writer = PdfDocument.new()
     for input_file in input_files:
         log21.info(f"Adding {input_file}...")
@@ -225,6 +227,10 @@ def remove_pages(
         i - 1 for i in normalize_page_numbers(pages_to_remove, len(reader))
     )
     pages_to_add = [i for i in range(len(reader)) if i not in pages_to_remove]
+    if not pages_to_add:
+        writer.close()
+        reader.close()
+        raise ValueError("Cannot remove all pages: the output would be empty.")
     writer.import_pages(reader, pages_to_add)
     writer.save(output_stream, version=reader.get_version())
     writer.close()
@@ -301,54 +307,57 @@ def extract_text(
     :return: Extracted text.
     """
     pdf = _open_pdfium(input_file, password)
-    text = ""
-    if pages_to_extract_from:
-        pages_to_extract_from = sorted(
-            normalize_page_numbers(pages_to_extract_from, len(pdf))
-        )
-        if pages_to_extract_from[0] < 1:
-            raise ValueError("Pages must be >= 1")
-        if pages_to_extract_from[-1] > len(pdf):
-            raise ValueError(
-                f"Page {pages_to_extract_from[-1]} does not exist in `{input_file}`"
+    try:
+        text = ""
+        if pages_to_extract_from:
+            pages_to_extract_from = sorted(
+                normalize_page_numbers(pages_to_extract_from, len(pdf))
             )
-        log21.info(
-            f"Extracting text from {len(pages_to_extract_from)} page"
-            + ("s" if len(pages_to_extract_from) > 1 else "")
-            + f" from `{input_file}`..."
-        )
-        count = max_number_of_characters
-        for i, page in enumerate(pdf):
-            i = i + 1
-            if i not in pages_to_extract_from:
-                continue
-            log21.info(f"Extracting text from page {i}...", end="\r")
-            text += page.get_textpage().get_text_range(count=count)
-            if count == 0:
-                break
-            if count > 0:
-                count = max_number_of_characters - len(text)
-    else:
-        count = max_number_of_characters
-        for page in pdf:
-            text += page.get_textpage().get_text_range(count=count)
-            if count == 0:
-                break
-            if count > 0:
-                count = max_number_of_characters - len(text)
-            text += "\n"
-    log21.info("\rDone!")
+            if pages_to_extract_from[0] < 1:
+                raise ValueError("Pages must be >= 1")
+            if pages_to_extract_from[-1] > len(pdf):
+                raise ValueError(
+                    f"Page {pages_to_extract_from[-1]} does not exist in `{input_file}`"
+                )
+            log21.info(
+                f"Extracting text from {len(pages_to_extract_from)} page"
+                + ("s" if len(pages_to_extract_from) > 1 else "")
+                + f" from `{input_file}`..."
+            )
+            count = max_number_of_characters
+            for i, page in enumerate(pdf):
+                i = i + 1
+                if i not in pages_to_extract_from:
+                    continue
+                log21.info(f"Extracting text from page {i}...", end="\r")
+                text += page.get_textpage().get_text_range(count=count)
+                if count == 0:
+                    break
+                if count > 0:
+                    count = max_number_of_characters - len(text)
+        else:
+            count = max_number_of_characters
+            for page in pdf:
+                text += page.get_textpage().get_text_range(count=count)
+                if count == 0:
+                    break
+                if count > 0:
+                    count = max_number_of_characters - len(text)
+                text += "\n"
+        log21.info("\rDone!")
 
-    if reverse_lines:
-        reversed_text = ""
-        log21.info("Reversing the lines...", end="\r")
-        for i, line in enumerate(text.split(os.linesep), start=1):
-            log21.info("Reversing line %d...", args=(i,), end="\r")
-            reversed_text += "".join(reversed(line)) + os.linesep
-        log21.info("\rReversed every line!")
-        text = reversed_text
+        if reverse_lines:
+            reversed_text = ""
+            log21.info("Reversing the lines...", end="\r")
+            for i, line in enumerate(text.split(os.linesep), start=1):
+                log21.info("Reversing line %d...", args=(i,), end="\r")
+                reversed_text += "".join(reversed(line)) + os.linesep
+            log21.info("\rReversed every line!")
+            text = reversed_text
 
-    return text
+        return text
+    finally:
+        pdf.close()
 
 
 def split_pdf(
@@ -377,7 +386,7 @@ def split_pdf(
     if split_points:
         split_points = normalize_page_numbers(split_points, len(pdf))
     else:
-        split_points = range(1, len(pdf) - 1)
+        split_points = range(1, len(pdf))
     split_points = [0] + sorted(set(split_points)) + [len(pdf)]
 
     for i in range(len(split_points) - 1):
