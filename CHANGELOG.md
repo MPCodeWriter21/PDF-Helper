@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- RTL watermark text (Persian/Arabic/Hebrew) is shaped into visual order
+- RTL watermark text (Persian/Arabic) is shaped into visual order
   (new `arabic-reshaper` + `python-bidi` dependencies); LTR text is
   untouched
 - Watermark `color` option (CSS name, hex, or RGB tuple via log21 `Color`):
@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `run-recipe`/`generate-recipe` moved under the `recipe` command group
+  (`recipe run`/`recipe generate`); the old top-level commands are gone
 - Default watermark font is now Arial when installed (broad multi-script
   coverage) instead of built-in Helvetica (Latin only)
 - Upgraded `log21` 3.7.0 → 3.12.0 (native `version=` powers `--version`;

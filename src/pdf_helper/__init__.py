@@ -430,7 +430,7 @@ def _watermark_set_text(obj: object, text: str) -> None:
 
 
 #: Unicode ranges triggering Arabic joining + bidi reordering for watermarks
-#: (Hebrew, Arabic and its supplements, presentation forms).
+#: (Arabic and its supplements, presentation forms).
 _RTL_RE = re.compile(
     "[\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]"
 )
@@ -440,9 +440,9 @@ def _shape_watermark_text(text: str) -> str:
     """Shape RTL watermark text into visual order.
 
     PDFium renders stored codepoints left-to-right without complex-text shaping, so
-    Persian/Arabic/Hebrew text must be pre-shaped (joined presentation forms in visual
-    order). Left-to-right text is returned unchanged. Extraction usually resolves back
-    to logical order through the embedded font.
+    Persian/Arabic text must be pre-shaped (joined presentation forms in visual order).
+    Left-to-right text is returned unchanged. Extraction usually resolves back to
+    logical order through the embedded font.
     """
     if not _RTL_RE.search(text):
         return text
@@ -616,7 +616,7 @@ def _resolve_font_file(font: str | Path) -> Path:
 
 #: Preferred default watermark fonts: the first installed name wins.
 #: Arial heads the list because it ships with Windows/macOS and covers
-#: Latin, Greek, Cyrillic, Arabic, Hebrew and more.
+#: Latin, Greek, Cyrillic, Arabic and more.
 _DEFAULT_FONT_NAMES = (
     "Arial",
     "Tahoma",
@@ -630,8 +630,8 @@ _DEFAULT_FONT_NAMES = (
 def _default_font() -> Path | None:
     """Resolve a common system font for watermarks; None means Helvetica.
 
-    Built-in Helvetica only covers Latin, so Arabic/Hebrew/Greek/Cyrillic text needs a
-    real font file. None falls back to built-in Helvetica.
+    Built-in Helvetica only covers Latin, so Arabic/Greek/Cyrillic text needs a real
+    font file. None falls back to built-in Helvetica.
     """
     for name in _DEFAULT_FONT_NAMES:
         try:
@@ -764,7 +764,7 @@ def watermark_pdf(
     :param input_file: PDF file to add watermark to.
     :param output_file: Path to write watermarked PDF file to.
     :param watermark_text: Text to use as a vector watermark. RTL text
-        (Persian/Arabic/Hebrew) is shaped into visual order automatically.
+        (Persian/Arabic) is shaped into visual order automatically.
     :param position: Position of watermark. One of 'center' or '50% 50%',
         'top-left' or '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or
         '0% 100%', etc. You can also use absolute values like '100 100'.

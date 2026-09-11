@@ -373,13 +373,11 @@ def add_watermark_entry_point(
 ) -> None:
     """Add a watermark to a PDF file.
 
-    Provide exactly one of watermark_text (selectable vector text) or
-    watermark_image (an image file overlaid on each page).
-
     :param input_path: Path to PDF file to add watermark to.
     :param output_path: Path to write watermarked PDF file to.
-    :param watermark_text: Text to use as watermark. RTL text
-        (Persian/Arabic/Hebrew) is shaped into visual order.
+    :param watermark_text: Text for a selectable vector watermark (exactly
+        one of this or watermark_image). RTL text (Persian/Arabic)
+        is shaped into visual order.
     :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
@@ -456,12 +454,11 @@ def clear_watermark_entry_point(
 ) -> None:
     """Remove watermarks from a PDF file.
 
-    Always removes watermarks placed by pdf-helper. With `text`, text
-    objects containing it are removed as well (best effort, use carefully).
-
     :param input_path: Path to PDF file to clear watermarks from.
     :param output_path: Path to write cleared PDF file to.
-    :param text: Optional text filter for unmarked text objects.
+    :param text: Optional text filter for unmarked text objects. Marked
+        (pdf-helper) watermarks are always removed; matching foreign text
+        is stripped too (best effort, use carefully).
     :param pages: Comma-separated list of 1-based pages to clear.
         Example: '1:5,7,9:11'. All pages when omitted.
     :param password: Password if the input file is encrypted (or PDF_HELPER_PASSWORD).
@@ -535,7 +532,7 @@ def replace_watermark_entry_point(
     :param input_path: Path to PDF file to replace watermarks on.
     :param output_path: Path to write PDF file to.
     :param watermark_text: Text to use as the new watermark. RTL text
-        (Persian/Arabic/Hebrew) is shaped into visual order.
+        (Persian/Arabic) is shaped into visual order.
     :param position: Position of watermark. One of 'center' or '50% 50%', 'top-left' or
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
@@ -642,7 +639,7 @@ def run_recipe_entry_point(
     """Run a PDF recipe file, a built-in recipe, or a custom recipe.
 
     :param recipe_path: Path to a YAML recipe file.
-    :param builtin: Name of a built-in recipe template (see generate-recipe).
+    :param builtin: Name of a built-in recipe template (see recipe generate).
     :param custom: Name of a custom recipe from the custom recipes directory
         (~/.local/pdf-helper/recipes, see PDF_HELPER_RECIPES_DIR).
     :param input: Main input file, bound to the {input} placeholder.
@@ -730,12 +727,9 @@ def generate_recipe_entry_point(
 ) -> None:
     """Generate a template recipe file.
 
-    When called without a template name, lists all available templates. When called with
-    a template name, writes the template to the given output path (or stdout if no
-    output path is given).
-
-    :param template_name: Name of the template to generate.
-    :param output_path: Path to write the generated recipe to.
+    :param template_name: Name of the template to generate. Omitted: list all available
+        templates instead.
+    :param output_path: Path to write the generated recipe to (stdout when omitted).
     :param force: Force overwrite of output file.
     :param verbose: Print verbose output.
     """
@@ -754,7 +748,7 @@ def generate_recipe_entry_point(
             for name, path in customs:
                 print(f'  {name}')
                 print(f'    {path}')
-        log21.info('\nUsage: pdf-helper generate-recipe <template_name> [output_path]')
+        log21.info('\nUsage: pdf-helper recipe generate <template_name> [output_path]')
         return
 
     try:
@@ -972,15 +966,13 @@ def encrypt_entry_point(
 ) -> None:
     """Encrypt a PDF file with a password.
 
-    The user password opens the file; the owner password (defaults to the user password)
-    additionally grants full control, e.g. lifting editing restrictions in Acrobat-style
-    readers.
-
     :param input_path: Path to PDF file to encrypt.
     :param output_path: Path to write encrypted PDF file to.
-    :param password: User password (or PDF_HELPER_PASSWORD). May be omitted for an
-        owner-only lock (openable by anyone, editable by the owner).
-    :param owner_password: Owner password (or PDF_HELPER_OWNER_PASSWORD).
+    :param password: User password that opens the file (or PDF_HELPER_PASSWORD). May be
+        omitted for an owner-only lock (openable by anyone, editable by the owner).
+    :param owner_password: Owner password with full control, e.g. lifting editing
+        restrictions in Acrobat-style readers (or PDF_HELPER_OWNER_PASSWORD). Defaults
+        to the user password.
     :param algorithm: One of AES-256, AES-128, RC4.
     :param input_password: Password if the input file itself is encrypted (flag only, no
         environment fallback).
@@ -1110,8 +1102,11 @@ def main() -> None:
                 'list-fonts': list_fonts_entry_point,
                 'extract-text': extract_text_entry_point,
                 'split': split_pdf_entry_point,
-                'run-recipe': run_recipe_entry_point,
-                'generate-recipe': generate_recipe_entry_point,
+                'recipe': {
+                    '_help': 'Run or generate PDF recipes.',
+                    'run': run_recipe_entry_point,
+                    'generate': generate_recipe_entry_point,
+                },
                 'encrypt': encrypt_entry_point,
                 'decrypt': decrypt_entry_point,
                 'metadata': {
@@ -1122,7 +1117,7 @@ def main() -> None:
                 },
             },
             mutually_exclusive={
-                'run-recipe': [
+                'recipe.run': [
                     {
                         'names': ['recipe_path', 'builtin', 'custom'],
                         'required': True,

@@ -4,7 +4,7 @@ description: >
   A reusable recipe: drops the first and last pages of any input PDF, stamps
   a centered label across every remaining page, and exports the pages as PNG
   images into a directory named after the input file. Run it with:
-  pdf-helper run-recipe trim-stamp-export.yaml --input document.pdf
+  pdf-helper recipe run trim-stamp-export.yaml --input document.pdf
   which writes ./document-stamped-pages/. Override the output, label, or
   pages, e.g.: --output ./out --defines label=DRAFT --defines pages=1,-1
 version: "1.0"

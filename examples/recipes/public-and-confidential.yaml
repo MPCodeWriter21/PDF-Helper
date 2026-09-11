@@ -5,7 +5,7 @@ description: >
   1. A watermarked preview anyone may open, but only the owner may modify.
   2. A confidential copy with no watermark that requires a password to open.
   Run it with:
-  pdf-helper run-recipe public-and-confidential.yaml --input document.pdf
+  pdf-helper recipe run public-and-confidential.yaml --input document.pdf
   Passwords come from PDF_USER_PASSWORD / PDF_OWNER_PASSWORD or prompts.
 version: "1.0"
 parameters:
