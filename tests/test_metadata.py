@@ -215,3 +215,31 @@ def test_clear_metadata_removes_xmp_packet(test_pdf: Path, tmp_path: Path) -> No
     clear_metadata(src, out)
     with pikepdf.open(out) as pdf:
         assert {str(k) for k in pdf.Root} == {"/Pages", "/Type"}
+
+
+def test_set_metadata_keeps_encryption(test_pdf: Path, tmp_path: Path) -> None:
+    import pikepdf
+
+    from pdf_helper import encrypt_pdf
+
+    enc = tmp_path / "enc.pdf"
+    encrypt_pdf(test_pdf, enc, "secret")
+    out = tmp_path / "out.pdf"
+    set_metadata(enc, out, {"title": "T"}, password="secret")
+    with pytest.raises(pikepdf.PasswordError):
+        pikepdf.open(out)
+    assert get_metadata(out, password="secret")["title"] == "T"
+
+
+def test_clear_metadata_keeps_encryption(test_pdf: Path, tmp_path: Path) -> None:
+    import pikepdf
+
+    from pdf_helper import encrypt_pdf
+
+    enc = tmp_path / "enc.pdf"
+    encrypt_pdf(test_pdf, enc, "secret")
+    out = tmp_path / "out.pdf"
+    clear_metadata(enc, out, password="secret")
+    with pytest.raises(pikepdf.PasswordError):
+        pikepdf.open(out)
+    assert get_metadata(out, password="secret")["title"] == ""

@@ -1413,7 +1413,8 @@ def set_metadata(
 
     Only the given fields are modified; everything else (including the
     remaining metadata) is preserved, then default gaps are filled
-    (Producer, CreationDate) and ModDate is refreshed.
+    (Producer, CreationDate) and ModDate is refreshed. An encrypted input
+    stays encrypted with the same lock on the output.
 
     :param input_file: PDF file to modify.
     :param output_file: Path to write the modified PDF to.
@@ -1431,7 +1432,9 @@ def set_metadata(
         for key, value in normalized.items():
             pdf.docinfo[key] = value
         _sync_xmp_metadata(pdf)
-        pdf.save(output_file)
+        # Keep the original lock: pikepdf decrypts on open, so a plain save
+        # would silently write an unprotected file.
+        pdf.save(output_file, encryption=pdf.is_encrypted)
         return len(pdf.pages)
 
 
@@ -1495,6 +1498,8 @@ def clear_metadata(
 ) -> int:
     """Remove all metadata (Info dictionary and XMP packet) from a PDF file.
 
+    An encrypted input stays encrypted with the same lock on the output.
+
     :param input_file: PDF file to clear.
     :param output_file: Path to write the cleared PDF to.
     :param password: Password if the input file is encrypted.
@@ -1505,5 +1510,6 @@ def clear_metadata(
             del pdf.docinfo[key]
         with contextlib.suppress(KeyError, AttributeError):
             del pdf.Root.Metadata
-        pdf.save(output_file)
+        # Keep the original lock (see set_metadata).
+        pdf.save(output_file, encryption=pdf.is_encrypted)
         return len(pdf.pages)
