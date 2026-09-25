@@ -1,10 +1,11 @@
 import re
 from collections.abc import Collection
 
-POSITION_PATTERN = re.compile(
-    r"^(top|bottom|center|left|right|\d{1,3}%?|\d+(?:\.\d+)?)"
-    r"(?:[\s\-]+(top|bottom|center|left|right|\d{1,3}%?|\d+(?:\.\d+)?))?$"
-)
+POSITION_TOKEN = r"(?:top|bottom|center|left|right|-?\d+(?:\.\d+)?%?)"
+# Note: '-' is not a separator here. Dashes reach this pattern either as
+# keyword/number separators (already turned into spaces above) or as protected
+# negative signs, so '0 -5%' splits into '0' and '-5%' instead of '0' and '5%'.
+POSITION_PATTERN = re.compile(f"^({POSITION_TOKEN})(?:\\s+({POSITION_TOKEN}))?$")
 
 
 def _axis_value(
@@ -13,7 +14,11 @@ def _axis_value(
     box_size: float,
     axis: str,
 ) -> float:
-    """Resolve a single axis token to a coordinate."""
+    """Resolve a single axis token to a coordinate.
+
+    Positive numbers count from the start edge; negative numbers count back from the end
+    edge, so '-5%' sits 5% away from the far edge.
+    """
     if value in ("center",):
         return (page_size - box_size) / 2
     if axis == "x":
@@ -30,12 +35,18 @@ def _axis_value(
             return page_size - box_size
         if value in ("left", "right"):
             raise ValueError(f"Invalid y position: {value}")
+    base = page_size - box_size
     if value.endswith("%"):
         percent = float(value[:-1]) / 100.0
-        if not 0.0 <= percent <= 1.0:
+        if not -1.0 <= percent <= 1.0:
             raise ValueError(f"Position percent out of range: {value}")
-        return (page_size - box_size) * percent
-    return float(value)
+        if percent >= 0:
+            return base * percent
+        return base * (1.0 + percent)
+    number = float(value)
+    if number >= 0:
+        return number
+    return base + number
 
 
 def parse_pages(pages: str) -> list[int | tuple[int, int]]:
@@ -125,6 +136,9 @@ def parse_position(
 ) -> tuple[float, float]:
     """Parse position string into x and y coordinates.
 
+    Positive numbers count from the start (top/left) edge; negative numbers count back
+    from the end edge, so '0 -5%' means the left edge and 5% away from the bottom.
+
     :param position: Position string.
     :param page_width: Width of the page.
     :param page_height: Height of the page.
@@ -133,6 +147,13 @@ def parse_position(
     :return: x and y coordinates.
     """
     position = position.lower().strip()
+    # Hide negative numbers from the '-' separator handling below so '-5%'
+    # keeps its minus while 'bottom-right' still splits into two keywords.
+    position = re.sub(
+        r"(^|\s)-(\d)",
+        lambda match: match.group(1) + chr(0) + match.group(2),
+        position,
+    )
     if "-" in position and " " not in position.strip():
         parts = position.split("-")
         if len(parts) == 2:
@@ -145,6 +166,7 @@ def parse_position(
                 position = f"{first} {second}"
     position = position.replace("-", " ")
     position = re.sub(r"\s+", " ", position)
+    position = position.replace(chr(0), "-")
     match = POSITION_PATTERN.match(position)
     if not match:
         raise ValueError(f"Invalid position string: {position}")
@@ -167,17 +189,20 @@ def parse_position(
             position_percent = value.endswith("%")
             if position_percent:
                 percent = float(value[:-1]) / 100.0
-                if not 0.0 <= percent <= 1.0:
+                if not -1.0 <= percent <= 1.0:
                     raise ValueError(f"Position percent out of range: {value}")
             else:
                 absolute = float(value)
         except ValueError as err:
             raise ValueError(f"Invalid position string: {position}") from err
+        base_x, base_y = page_width - text_width, page_height - text_height
         if position_percent:
-            return (page_width - text_width) * percent, (
-                page_height - text_height
-            ) * percent
-        return absolute, absolute
+            if percent >= 0:
+                return base_x * percent, base_y * percent
+            return base_x * (1.0 + percent), base_y * (1.0 + percent)
+        if absolute >= 0:
+            return absolute, absolute
+        return base_x + absolute, base_y + absolute
 
     x = _axis_value(x_value, page_width, text_width, "x")
     y = _axis_value(y_value, page_height, text_height, "y")

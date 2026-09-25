@@ -160,6 +160,9 @@ pdf-helper watermark add my-pdf.pdf watermarked.pdf DRAFT
 pdf-helper watermark add my-pdf.pdf watermarked.pdf --watermark-image logo.png \
     --position bottom-right --image-scale 0.5 --pages 1:3
 
+# E.g. Stamp 5% above the bottom edge, at the left edge
+pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --position "0 -5%"
+
 # E.g. Stamp text with a custom font (file path or installed name like Arial)
 pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFont.ttf
 

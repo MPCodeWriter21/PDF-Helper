@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrays. Adds `examples/recipes/stamp-on-images.yaml` (bundle images,
   then watermark)
 
+- Watermark `position` accepts negative numbers counting back from the end
+  edge (`"0 -5%"` means the left edge and 5% away from the bottom), in
+  `watermark_pdf()`/`replace_watermark_pdf()`, the recipe `watermark` /
+  `replace_watermark` steps, and `watermark add/replace --position`
+
 ### Fixed
 
 - `set_metadata`/`clear_metadata` on an encrypted PDF no longer silently

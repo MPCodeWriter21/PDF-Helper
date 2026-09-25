@@ -119,10 +119,30 @@ def test_parse_position_single_and_pair() -> None:
     assert parse_position("bottom-right", 100, 100, 20, 20) == (80.0, 80.0)
     assert parse_position("50% 50%", 100, 100, 20, 20) == (40.0, 40.0)
     assert parse_position("10 20", 100, 100, 20, 20) == (10.0, 20.0)
+    assert parse_position("10-20", 100, 100, 20, 20) == (10.0, 20.0)
     with pytest.raises(ValueError, match="Invalid"):
         parse_position("nowhere", 100, 100, 20, 20)
     with pytest.raises(ValueError, match="out of range"):
         parse_position("150% 50%", 100, 100, 20, 20)
+
+
+def test_parse_position_negative_counts_from_end() -> None:
+    assert parse_position("0 -5%", 595, 842, 100, 20) == (0.0, (842 - 20) * 0.95)
+    assert parse_position("-10 0", 100, 100, 20, 20) == (70.0, 0.0)
+    assert parse_position("0 -10", 100, 100, 20, 20) == (0.0, 70.0)
+    assert parse_position("-5%", 100, 100, 20, 20) == (76.0, 76.0)
+    assert parse_position("-10", 100, 100, 20, 20) == (70.0, 70.0)
+    assert parse_position("-100%", 100, 100, 20, 20) == (0.0, 0.0)
+    assert parse_position("100% -100%", 100, 100, 20, 20) == (80.0, 0.0)
+    with pytest.raises(ValueError, match="out of range"):
+        parse_position("-150% 50%", 100, 100, 20, 20)
+
+
+def test_watermark_negative_position(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(test_pdf, out, "EDGE", position="0 -5%", rotation=0)
+    assert count == 5
+    assert all("EDGE" in text for text in _texts(out))
 
 
 def _system_font() -> Path:

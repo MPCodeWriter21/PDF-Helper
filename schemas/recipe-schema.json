@@ -228,7 +228,7 @@
           },
           "position": {
             "type": "string",
-            "description": "Watermark position like 'center', 'top-left', '50% 50%' (used by watermark, replace_watermark)",
+            "description": "Watermark position like 'center', 'top-left', '50% 50%'; negative numbers count back from the end edge, so '0 -5%' means the left edge and 5% away from the bottom (used by watermark, replace_watermark)",
             "default": "center"
           },
           "opacity": {

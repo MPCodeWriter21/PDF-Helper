@@ -860,6 +860,8 @@ def watermark_pdf(
     :param position: Position of watermark. One of 'center' or '50% 50%',
         'top-left' or '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or
         '0% 100%', etc. You can also use absolute values like '100 100'.
+        Negative numbers count back from the end edge, so '0 -5%' means the
+        left edge and 5% away from the bottom.
         Note: The position is relative to the top-left of the watermark.
     :param font_size: Font size of a text watermark in points, or a percent
         string like '50%'. A percent scales the text so its width spans that
