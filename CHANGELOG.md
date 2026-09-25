@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Unreleased]
 ------------
 
+### Added
+
+- Text watermark `font_size` accepts page-relative percents (`"50%"`):
+  the text width spans that fraction of the page extent along the watermark
+  direction (`"50%"` with `rotation=0` is half the page width), resolved per
+  page in `watermark_pdf()`/`replace_watermark_pdf()`, the recipe `watermark` /
+  `replace_watermark` steps, `watermark add/replace --font-size`, and
+  `examples/recipes/watermark-relative-size.yaml`
+
 ### Fixed
 
 - `set_metadata`/`clear_metadata` on an encrypted PDF no longer silently

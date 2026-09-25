@@ -521,6 +521,52 @@ def test_handle_replace_watermark_integration(test_pdf: Path, tmp_path: Path) ->
     reader.close()
 
 
+def test_handle_watermark_relative_font_size_delegates(tmp_path: Path) -> None:
+    ctx = Context({"steps": []})
+    step = {
+        "input": "in.pdf",
+        "text": "DRAFT",
+        "font_size": "10%",
+        "output": "out.pdf",
+    }
+    with patch("pdf_helper.recipe._watermark_pdf") as mock:
+        _handle_watermark(ctx, step)
+    mock.assert_called_once_with(
+        "in.pdf",
+        "out.pdf",
+        "DRAFT",
+        "center",
+        "10%",
+        0.1,
+        45.0,
+        watermark_image=None,
+        image_scale=1.0,
+        pages=None,
+        font=None,
+        color=None,
+        password=None,
+    )
+
+
+def test_handle_watermark_relative_font_size_integration(
+    test_pdf: Path, tmp_path: Path
+) -> None:
+    ctx = Context({"steps": []})
+    out = tmp_path / "out.pdf"
+    step = {
+        "input": str(test_pdf),
+        "text": "DRAFT",
+        "font_size": "10%",
+        "output": str(out),
+    }
+    result = _handle_watermark(ctx, step)
+    assert result == str(out)
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    assert "DRAFT" in reader.get_page(0).get_textpage().get_text_bounded()
+    reader.close()
+
+
 def test_handle_watermark_font_delegates(tmp_path: Path) -> None:
     ctx = Context({"steps": []})
     step = {
@@ -1083,6 +1129,20 @@ def test_example_remove_pages(test_pdf: Path, tmp_path: Path) -> None:
     assert (tmp_path / "cleaned.pdf").exists()
     reader = PdfDocument(str(tmp_path / "cleaned.pdf"))
     assert len(reader) == 3  # 5 pages - [2,4] = 3 (page 6 is out of range, ignored)
+    reader.close()
+
+
+def test_example_watermark_relative_size(test_pdf: Path, tmp_path: Path) -> None:
+    base = Path(__file__).resolve().parent.parent / "examples" / "recipes"
+    recipe_path = base / "watermark-relative-size.yaml"
+    os.chdir(str(tmp_path))
+    (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
+    run_recipe(str(recipe_path))
+    out = tmp_path / "watermarked.pdf"
+    assert out.exists()
+    reader = PdfDocument(str(out))
+    assert len(reader) == 5
+    assert "DRAFT" in reader.get_page(0).get_textpage().get_text_bounded()
     reader.close()
 
 

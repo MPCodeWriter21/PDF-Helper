@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
+name: "Watermark with Relative Size"
+description: >
+  Stamps a horizontal "DRAFT" vector text watermark spanning half of each
+  page: font_size '50%' scales the text width to that fraction of the page
+  extent along the watermark direction, resolved per page so mixed
+  portrait/landscape documents stay proportional.
+  Prerequisites: place a `document.pdf` next to this file.
+version: "1.0"
+
+steps:
+  - id: relative_stamp
+    operation: watermark
+    input: document.pdf
+    text: "DRAFT"
+    position: center
+    font_size: "50%"
+    opacity: 0.15
+    rotation: 0
+    output: watermarked.pdf

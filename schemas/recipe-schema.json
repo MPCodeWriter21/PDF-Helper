@@ -244,8 +244,11 @@
             "default": 45.0
           },
           "font_size": {
-            "type": "integer",
-            "description": "Watermark font size (used by watermark, replace_watermark)",
+            "oneOf": [
+              { "type": "number", "exclusiveMinimum": 0 },
+              { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?\\s*%$" }
+            ],
+            "description": "Watermark font size in points, or a percent like '50%' scaling the text width to that fraction of the page extent along the watermark direction (used by watermark, replace_watermark)",
             "default": 36
           },
           "font": {

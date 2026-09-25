@@ -359,7 +359,7 @@ def add_watermark_entry_point(
     watermark_text: str | None = None,
     /,
     position: str = 'center',
-    font_size: int = 36,
+    font_size: int | str = 36,
     opacity: float = 0.2,
     rotation: float = -45.0,
     watermark_image: Path | None = None,
@@ -382,7 +382,10 @@ def add_watermark_entry_point(
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
         Note: The position is relative to the top-left of the watermark.
-    :param font_size: Font size of watermark text.
+    :param font_size: Font size of watermark text in points, or a percent
+        string like '50%'. A percent scales the text so its width spans that
+        fraction of the page extent along the watermark direction ('50%' with
+        rotation=0 is half the page width), resolved per page.
     :param opacity: Opacity of watermark. Between 0.0 and 1.0.
     :param rotation: Rotation of watermark in degrees.
     :param watermark_image: Image file to overlay as watermark.
@@ -510,7 +513,7 @@ def replace_watermark_entry_point(
     watermark_text: str | None = None,
     /,
     position: str = 'center',
-    font_size: int = 36,
+    font_size: int | str = 36,
     opacity: float = 0.2,
     rotation: float = -45.0,
     watermark_image: Path | None = None,
@@ -537,7 +540,10 @@ def replace_watermark_entry_point(
         '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or '0% 100%', etc.
         You can also use absolute values like '100 100'.
         Note: The position is relative to the top-left of the watermark.
-    :param font_size: Font size of watermark text.
+    :param font_size: Font size of watermark text in points, or a percent
+        string like '50%'. A percent scales the text so its width spans that
+        fraction of the page extent along the watermark direction ('50%' with
+        rotation=0 is half the page width), resolved per page.
     :param opacity: Opacity of watermark. Between 0.0 and 1.0.
     :param rotation: Rotation of watermark in degrees.
     :param watermark_image: Image file to overlay as watermark.

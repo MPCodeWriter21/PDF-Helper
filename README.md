@@ -166,6 +166,9 @@ pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --font ./fonts/MyFon
 # E.g. Stamp red text (CSS name, hex, or RGB tuple)
 pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --color red
 
+# E.g. Scale the text with the page: '50%' spans half the page width
+pdf-helper watermark add my-pdf.pdf watermarked.pdf "DRAFT" --font-size "50%" --rotation 0
+
 # E.g. Remove watermarks added by pdf-helper
 pdf-helper watermark clear watermarked.pdf clean.pdf
 
@@ -175,6 +178,13 @@ pdf-helper watermark replace watermarked.pdf new.pdf NEWMARK --remove-text DRAFT
 
 Watermarks placed by pdf-helper carry an invisible mark, so `clear` removes exactly
 those; with `text`, matching text objects are stripped too (best effort).
+
+`--font-size` accepts points (`48`) or a percent (`"50%"`, quoted so the
+shell passes it through): a percent scales the text so its width spans that
+fraction of the page extent along the watermark direction — `'50%'` with
+`--rotation 0` is a horizontal text half as wide as the page. Percents
+resolve per page, keeping mixed portrait/landscape documents proportional.
+Recipes accept the same values in `font_size`.
 
 Text watermarks use Arial when it is installed (covering Latin, Greek,
 Cyrillic, Arabic and more), falling back to built-in Helvetica

@@ -4,6 +4,7 @@ import io
 import os
 import re
 import sys
+import math
 import ctypes
 import contextlib
 from types import ModuleType
@@ -487,12 +488,103 @@ def _watermark_object_marked(obj: PdfObject) -> bool:
     return False
 
 
-def _estimate_text_size(text: str, font_size: int) -> tuple[float, float]:
+def _estimate_text_size(text: str, font_size: float) -> tuple[float, float]:
     """Roughly estimate vector watermark dimensions in PDF points.
 
     Only a fallback for placement when the true bounds cannot be measured.
     """
     return font_size * 0.6 * max(len(text), 1), float(font_size)
+
+
+#: Percent font sizes like '10%' or '12.5 %'.
+_FONT_SIZE_PERCENT_PATTERN = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*%$")
+
+#: Reference size used to measure percent-based watermarks before scaling.
+_PERCENT_REFERENCE_SIZE = 100.0
+
+
+def _parse_font_size(font_size: int | float | str) -> tuple[float, bool]:
+    """Split a watermark font size into (value, is_percent).
+
+    Plain numbers (and numeric strings) are points; percent strings (e.g. '50%') are
+    fractions of the page extent along the watermark direction.
+    """
+    if isinstance(font_size, bool):
+        raise ValueError("Font size must be positive.")
+    if isinstance(font_size, (int, float)):
+        if not font_size > 0:
+            raise ValueError("Font size must be positive.")
+        return float(font_size), False
+    if isinstance(font_size, str):
+        text = font_size.strip()
+        match = _FONT_SIZE_PERCENT_PATTERN.match(text)
+        if match:
+            percent = float(match.group(1))
+            if not percent > 0:
+                raise ValueError("Font size must be positive.")
+            return percent / 100.0, True
+        try:
+            points = float(text)
+        except ValueError:
+            raise ValueError(
+                f"Invalid font_size {font_size!r}: expected points or a "
+                "percent like '50%'."
+            ) from None
+        if not points > 0:
+            raise ValueError("Font size must be positive.")
+        return points, False
+    raise ValueError(
+        f"Invalid font_size {font_size!r}: expected points or a percent like '50%'."
+    )
+
+
+def _validate_font_size(font_size: int | float | str) -> None:
+    """Fail fast on invalid font sizes before opening any document."""
+    _parse_font_size(font_size)
+
+
+def _watermark_percent_extent(
+    page_width: float, page_height: float, rotation: float
+) -> float:
+    """Page extent along the watermark baseline for a rotation in degrees.
+
+    *page_width*/*page_height* come from `get_size()`, which already accounts for page
+    rotation. A horizontal watermark spans the page width, a vertical one the page
+    height, and diagonal angles the projection in between.
+    """
+    angle = math.radians(rotation)
+    return abs(math.cos(angle)) * page_width + abs(math.sin(angle)) * page_height
+
+
+def _reference_text_width(
+    writer: PdfDocument, custom_font: object | None, text: str
+) -> float:
+    """Measure *text* at the reference size without placing it on any page.
+
+    The caller scales this width to the per-page target, so percent sizes adapt to each
+    page while measuring only once per document.
+    """
+    if custom_font is not None:
+        raw = pdfium_c.FPDFPageObj_CreateTextObj(
+            writer, custom_font, _PERCENT_REFERENCE_SIZE
+        )
+    else:
+        raw = pdfium_c.FPDFPageObj_NewTextObj(
+            writer, b"Helvetica", _PERCENT_REFERENCE_SIZE
+        )
+    if not raw:
+        raise ValueError("Could not create watermark text object.")
+    try:
+        _watermark_set_text(raw, text)
+        bounds = _watermark_text_bounds(raw)
+        if bounds is not None:
+            width = bounds[2] - bounds[0]
+            if width > 0:
+                return width
+        estimate, _ = _estimate_text_size(text, _PERCENT_REFERENCE_SIZE)
+        return estimate
+    finally:
+        PdfObject(raw, page=None, pdf=writer).close()
 
 
 def _installed_font_dirs() -> list[Path]:
@@ -746,7 +838,7 @@ def watermark_pdf(
     output_file: str | Path,
     watermark_text: str | None = None,
     position: str = "center",
-    font_size: int = 36,
+    font_size: int | float | str = 36,
     opacity: float = 0.2,
     rotation: float = -45.0,
     watermark_image: str | Path | io.BytesIO | None = None,
@@ -769,7 +861,10 @@ def watermark_pdf(
         'top-left' or '0% 0%', 'top-right' or '100% 0%', 'bottom-left' or
         '0% 100%', etc. You can also use absolute values like '100 100'.
         Note: The position is relative to the top-left of the watermark.
-    :param font_size: Font size of a text watermark.
+    :param font_size: Font size of a text watermark in points, or a percent
+        string like '50%'. A percent scales the text so its width spans that
+        fraction of the page extent along the watermark direction ('50%' with
+        rotation=0 is half the page width), resolved per page.
     :param opacity: Opacity of the watermark. Between 0.0 and 1.0.
     :param rotation: Rotation of the watermark in degrees.
     :param watermark_image: Image file to overlay as watermark. Requires
@@ -792,8 +887,8 @@ def watermark_pdf(
         raise ValueError("Provide exactly one of watermark_text or watermark_image.")
     if not 0.0 <= opacity <= 1.0:
         raise ValueError("Opacity must be between 0.0 and 1.0.")
-    if has_text and font_size <= 0:
-        raise ValueError("Font size must be positive.")
+    if has_text:
+        _validate_font_size(font_size)
     if has_image and image_scale <= 0:
         raise ValueError("Image scale must be positive.")
 
@@ -818,18 +913,37 @@ def watermark_pdf(
                     writer, _resolve_font_file(font_spec)
                 )
                 owned.append(font_keeper)
+            size_value, is_percent = _parse_font_size(font_size)
+            # Measured once: the text and font are the same on every page.
+            reference_width: float | None = None
             for i in range(len(writer)):
                 if targets is not None and (i + 1) not in targets:
                     continue
                 page = writer.get_page(i)
                 try:
+                    # get_size() returns the rotated canvas size, so percent
+                    # font sizes adapt to each page's orientation and dimensions.
+                    page_w, page_h = page.get_size()
+                    if is_percent:
+                        if reference_width is None:
+                            reference_width = _reference_text_width(
+                                writer, custom_font, display_text
+                            )
+                        target_width = size_value * _watermark_percent_extent(
+                            page_w, page_h, rotation
+                        )
+                        effective_size = (
+                            _PERCENT_REFERENCE_SIZE * target_width / reference_width
+                        )
+                    else:
+                        effective_size = size_value
                     if custom_font is not None:
                         raw = pdfium_c.FPDFPageObj_CreateTextObj(
-                            writer, custom_font, float(font_size)
+                            writer, custom_font, float(effective_size)
                         )
                     else:
                         raw = pdfium_c.FPDFPageObj_NewTextObj(
-                            writer, b"Helvetica", float(font_size)
+                            writer, b"Helvetica", float(effective_size)
                         )
                     if not raw:
                         raise ValueError("Could not create watermark text object.")
@@ -847,9 +961,8 @@ def watermark_pdf(
                         box_w, box_h = right - left, top - bottom
                         pivot_x, pivot_y = (left + right) / 2, (bottom + top) / 2
                     else:
-                        box_w, box_h = _estimate_text_size(display_text, font_size)
+                        box_w, box_h = _estimate_text_size(display_text, effective_size)
                         pivot_x, pivot_y = box_w / 2, box_h / 2
-                    page_w, page_h = page.get_size()
                     pos_x, pos_y_top = parse_position(
                         position, page_w, page_h, box_w, box_h
                     )
@@ -997,7 +1110,7 @@ def replace_watermark_pdf(
     output_file: str | Path,
     watermark_text: str | None = None,
     position: str = "center",
-    font_size: int = 36,
+    font_size: int | float | str = 36,
     opacity: float = 0.2,
     rotation: float = -45.0,
     watermark_image: str | Path | io.BytesIO | None = None,

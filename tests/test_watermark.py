@@ -459,3 +459,117 @@ def test_replace_watermark_color(test_pdf: Path, tmp_path: Path) -> None:
     count = replace_watermark_pdf(marked, out, "NEWMARK", color="#00ff00")
     assert count == 5
     assert all("NEWMARK" in text for text in _texts(out))
+
+
+def test_parse_font_size_points_and_percent() -> None:
+    from pdf_helper import _parse_font_size, _watermark_percent_extent
+
+    assert _parse_font_size(36) == (36.0, False)
+    assert _parse_font_size(36.5) == (36.5, False)
+    assert _parse_font_size("50%") == (0.5, True)
+    assert _parse_font_size("12.5 %") == (0.125, True)
+    assert _parse_font_size("48") == (48.0, False)
+    assert _watermark_percent_extent(595, 842, 0) == 595.0
+    assert _watermark_percent_extent(595, 842, 90) == 842.0
+    assert _watermark_percent_extent(595, 842, 180) == pytest.approx(595.0)
+
+
+@pytest.mark.parametrize("bad", ["0%", "-5%", "0", "-3", "abc", "10px", ""])
+def test_parse_font_size_invalid(bad: str) -> None:
+    from pdf_helper import _parse_font_size
+
+    with pytest.raises(ValueError):
+        _parse_font_size(bad)
+
+
+def _watermark_box(path: Path) -> tuple[float, float]:
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    reader = PdfDocument(str(path))
+    try:
+        page = reader.get_page(0)
+        try:
+            (obj,) = list(page.get_objects())
+            left, bottom, right, top = (ctypes.c_float() for _ in range(4))
+            assert pdfium_c.FPDFPageObj_GetBounds(obj, left, bottom, right, top)
+            return right.value - left.value, top.value - bottom.value
+        finally:
+            page.close()
+    finally:
+        reader.close()
+
+
+def test_watermark_relative_font_size_half_page_width(
+    tmp_path: Path,
+) -> None:
+    doc = PdfDocument.new()
+    doc.new_page(595, 842)
+    src = tmp_path / "src.pdf"
+    doc.save(str(src))
+    doc.close()
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(src, out, "DRAFT", font_size="50%", rotation=0)
+    assert count == 1
+    width, _ = _watermark_box(out)
+    assert width == pytest.approx(595 * 0.5, rel=0.02)
+
+
+def test_watermark_relative_font_size(test_pdf: Path, tmp_path: Path) -> None:
+    out = tmp_path / "wm.pdf"
+    count = watermark_pdf(test_pdf, out, "RELATIVE", font_size="50%", rotation=0)
+    assert count == 5
+    assert all("RELATIVE" in text for text in _texts(out))
+
+
+def test_watermark_relative_font_size_scales_with_page(
+    tmp_path: Path,
+) -> None:
+    small = tmp_path / "small.pdf"
+    big = tmp_path / "big.pdf"
+    for path, width, height in ((small, 595, 842), (big, 1190, 1684)):
+        doc = PdfDocument.new()
+        doc.new_page(width, height)
+        doc.save(str(path))
+        doc.close()
+
+    small_out = tmp_path / "small_wm.pdf"
+    big_out = tmp_path / "big_wm.pdf"
+    watermark_pdf(small, small_out, "X", font_size="50%", rotation=0)
+    watermark_pdf(big, big_out, "X", font_size="50%", rotation=0)
+
+    small_width, _ = _watermark_box(small_out)
+    big_width, _ = _watermark_box(big_out)
+    assert small_width == pytest.approx(595 * 0.5, rel=0.02)
+    assert big_width / small_width == pytest.approx(2.0, rel=0.05)
+
+
+def test_watermark_relative_font_size_vertical(tmp_path: Path) -> None:
+    doc = PdfDocument.new()
+    doc.new_page(595, 842)
+    src = tmp_path / "src.pdf"
+    doc.save(str(src))
+    doc.close()
+    out = tmp_path / "wm.pdf"
+    watermark_pdf(src, out, "DRAFT", font_size="50%", rotation=90)
+    _, height = _watermark_box(out)
+    assert height == pytest.approx(842 * 0.5, rel=0.02)
+
+
+@pytest.mark.parametrize("bad", ["0%", "nope", -5, 0])
+def test_watermark_relative_font_size_invalid(
+    test_pdf: Path, tmp_path: Path, bad: object
+) -> None:
+    out = tmp_path / "wm.pdf"
+    with pytest.raises(ValueError):
+        watermark_pdf(test_pdf, out, "X", font_size=bad)  # type: ignore[arg-type]
+
+
+def test_replace_watermark_relative_font_size(test_pdf: Path, tmp_path: Path) -> None:
+    marked = tmp_path / "marked.pdf"
+    watermark_pdf(test_pdf, marked, "OLDMARK")
+    out = tmp_path / "replaced.pdf"
+    count = replace_watermark_pdf(marked, out, "NEWMARK", font_size="50%")
+    assert count == 5
+    assert all("NEWMARK" in text for text in _texts(out))
