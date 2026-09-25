@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://gitlab.com/CodeWriter21/pdf-helper/-/raw/master/schemas/recipe-schema.json
+name: "Stamp on images"
+description: >
+  Bundles every --input image into a single PDF, then stamps a label in the
+  bottom-left corner of each page. Run with repeated --input flags, e.g.:
+  pdf-helper recipe run stamp-on-images.yaml --input a.png --input b.png
+  --output stamped.pdf --defines label=DRAFT
+  Prerequisites: Pillow (pdf-helper[pillow]) for image inputs.
+version: "1.0"
+parameters: [input, output, label]
+
+settings:
+  cleanup_temp: true
+
+steps:
+  - id: bundle
+    operation: bundle
+    inputs: ["{input}"]
+    output: "{temp_dir}/bundled.pdf"
+
+  - id: stamp
+    operation: watermark
+    input:
+      step: bundle
+    text: "{label}"
+    position: bottom-left
+    opacity: 0.21
+    rotation: 0
+    output: "{output}"

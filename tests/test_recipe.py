@@ -298,12 +298,52 @@ def test_handle_bundle_mixed(test_pdf: Path, tmp_path: Path) -> None:
 
 
 def test_handle_bundle_invalid_input(test_pdf: Path) -> None:
-    ctx = Context({"steps": [], "settings": {}})
+    ctx = Context({"steps": []})
     step = {
         "inputs": [{"path": str(test_pdf), "pages": [1]}, 42],
         "output": str(test_pdf.parent / "out.pdf"),
     }
     with pytest.raises(RecipeError, match="Invalid bundle"):
+        _handle_bundle(ctx, step)
+
+
+def test_resolve_bare_array_binding_expands() -> None:
+    ctx = Context({"steps": []}, {"input": ["a.png", "b.png"]})
+    assert ctx.resolve("{input}") == ["a.png", "b.png"]
+    assert ctx.resolve(["{input}", "c.png"]) == ["a.png", "b.png", "c.png"]
+    assert ctx.resolve("pages") == "pages"
+
+
+def test_resolve_array_binding_embedded_rejected() -> None:
+    ctx = Context({"steps": []}, {"input": ["a.png", "b.png"]})
+    with pytest.raises(RecipeError, match="bare"):
+        ctx.resolve("prefix-{input}")
+    with pytest.raises(RecipeError, match="single file"):
+        ctx.resolve("{input.stem}")
+
+
+def test_resolve_scalar_binding_unchanged() -> None:
+    ctx = Context({"steps": []}, {"input": "report.pdf"})
+    assert ctx.resolve("{input}") == "report.pdf"
+    assert ctx.resolve("{input.stem}") == "report"
+    assert ctx.resolve(["{input}"]) == ["report.pdf"]
+
+
+def test_handle_bundle_array_binding(tmp_path: Path) -> None:
+    ctx = Context({"steps": []}, {"input": ["a.png", "b.png"]})
+    step = {"inputs": ["{input}"], "output": str(tmp_path / "out.pdf")}
+    with patch("pdf_helper.recipe._bundle") as mock:
+        _handle_bundle(ctx, step)
+    mock.assert_called_once_with(["a.png", "b.png"], str(tmp_path / "out.pdf"), None)
+
+
+def test_handle_bundle_dict_path_array_rejected() -> None:
+    ctx = Context({"steps": []}, {"input": ["a.png", "b.png"]})
+    step = {
+        "inputs": [{"path": "{input}", "pages": "1:2"}],
+        "output": "out.pdf",
+    }
+    with pytest.raises(RecipeError, match="single file"):
         _handle_bundle(ctx, step)
 
 
@@ -1014,7 +1054,7 @@ def test_entry_builtin_success(
     (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
     run_recipe_entry_point(
         builtin="remove-pages",
-        input=Path("document.pdf"),
+        input=[Path("document.pdf")],
         output=Path("cleaned.pdf"),
         force=True,
     )
@@ -1023,6 +1063,128 @@ def test_entry_builtin_success(
     reader = PdfDocument(str(out))
     assert len(reader) == 3  # 5 pages minus [2, 4]
     reader.close()
+
+
+def test_entry_single_input_stays_scalar(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
+    recipe = tmp_path / "stem.yaml"
+    recipe.write_text(
+        "parameters: [input, output]\n"
+        "steps:\n"
+        "  - id: clean\n"
+        "    operation: remove_pages\n"
+        '    input: "{input}"\n'
+        "    pages_to_remove: [1]\n"
+        '    output: "{input.stem}-{output.name}"\n'
+    )
+    run_recipe_entry_point(
+        recipe,
+        input=[Path("document.pdf")],
+        output=Path("cleaned.pdf"),
+        force=True,
+    )
+    out = tmp_path / "document-cleaned.pdf"
+    assert out.exists()
+
+
+def test_entry_multiple_inputs_expand(
+    test_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("PIL.Image")
+    from PIL import Image
+
+    from pdf_helper.__main__ import run_recipe_entry_point
+
+    monkeypatch.chdir(tmp_path)
+    for name in ("a.png", "b.png"):
+        Image.new("RGB", (100, 100), (255, 0, 0)).save(tmp_path / name)
+    recipe = tmp_path / "bundle.yaml"
+    recipe.write_text(
+        "parameters: [input, output]\n"
+        "steps:\n"
+        "  - id: pack\n"
+        "    operation: bundle\n"
+        '    inputs: ["{input}"]\n'
+        '    output: "{output}"\n'
+    )
+    run_recipe_entry_point(
+        recipe,
+        input=[Path("a.png"), Path("b.png")],
+        output=Path("packed.pdf"),
+        force=True,
+    )
+    reader = PdfDocument(str(tmp_path / "packed.pdf"))
+    assert len(reader) == 2
+    reader.close()
+
+
+def _image(path: Path) -> None:
+    pytest.importorskip("PIL.Image")
+    from PIL import Image
+
+    Image.new("RGB", (200, 120), (0, 128, 255)).save(path)
+
+
+def test_run_recipe_array_inputs_bundle_watermark(tmp_path: Path) -> None:
+    images = [tmp_path / "a.png", tmp_path / "b.png"]
+    for path in images:
+        _image(path)
+    out = tmp_path / "stamped.pdf"
+    recipe = {
+        "parameters": ["input", "output", "label"],
+        "settings": {"cleanup_temp": True},
+        "steps": [
+            {
+                "id": "pack",
+                "operation": "bundle",
+                "inputs": ["{input}"],
+                "output": str(tmp_path / "tmp-pack" / "bundled.pdf"),
+            },
+            {
+                "id": "stamp",
+                "operation": "watermark",
+                "input": {"step": "pack"},
+                "text": "{label}",
+                "position": "bottom-left",
+                "rotation": 0,
+                "output": str(out),
+            },
+        ],
+    }
+    from tests.conftest import make_recipe
+
+    recipe_path = make_recipe(recipe, tmp_path)
+    run_recipe(
+        str(recipe_path),
+        {"input": [str(p) for p in images], "output": str(out), "label": "STAMP"},
+    )
+    reader = PdfDocument(str(out))
+    assert len(reader) == 2
+    assert "STAMP" in reader.get_page(0).get_textpage().get_text_bounded()
+    reader.close()
+
+
+def test_run_recipe_array_output_rejected(tmp_path: Path) -> None:
+    recipe = {
+        "steps": [
+            {
+                "id": "pack",
+                "operation": "bundle",
+                "inputs": ["a.pdf"],
+                "output": "{input}",
+            }
+        ]
+    }
+    from tests.conftest import make_recipe
+
+    recipe_path = make_recipe(recipe, tmp_path)
+    with pytest.raises(RecipeError, match="single file"):
+        run_recipe(str(recipe_path), {"input": ["a.pdf", "b.pdf"]})
 
 
 def _custom_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -1085,7 +1247,7 @@ def test_entry_custom_success(
     (tmp_path / "document.pdf").write_bytes(test_pdf.read_bytes())
     run_recipe_entry_point(
         custom="my-clean",
-        input=Path("document.pdf"),
+        input=[Path("document.pdf")],
         output=Path("custom-cleaned.pdf"),
         force=True,
     )
@@ -1143,6 +1305,29 @@ def test_example_watermark_relative_size(test_pdf: Path, tmp_path: Path) -> None
     reader = PdfDocument(str(out))
     assert len(reader) == 5
     assert "DRAFT" in reader.get_page(0).get_textpage().get_text_bounded()
+    reader.close()
+
+
+def test_example_stamp_on_images(tmp_path: Path) -> None:
+    base = Path(__file__).resolve().parent.parent / "examples" / "recipes"
+    recipe_path = base / "stamp-on-images.yaml"
+    os.chdir(str(tmp_path))
+    images = [tmp_path / "a.png", tmp_path / "b.png"]
+    for path in images:
+        _image(path)
+    run_recipe(
+        str(recipe_path),
+        {
+            "input": [str(p) for p in images],
+            "output": str(tmp_path / "stamped.pdf"),
+            "label": "STAMP",
+        },
+    )
+    out = tmp_path / "stamped.pdf"
+    assert out.exists()
+    reader = PdfDocument(str(out))
+    assert len(reader) == 2
+    assert "STAMP" in reader.get_page(0).get_textpage().get_text_bounded()
     reader.close()
 
 

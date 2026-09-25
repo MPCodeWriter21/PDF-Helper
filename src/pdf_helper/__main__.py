@@ -636,7 +636,7 @@ def run_recipe_entry_point(
     /,
     builtin: str | None = None,
     custom: str | None = None,
-    input: Path | None = None,
+    input: list[Path] | None = None,
     output: Path | None = None,
     defines: list[str] | None = None,
     force: bool = False,
@@ -648,7 +648,8 @@ def run_recipe_entry_point(
     :param builtin: Name of a built-in recipe template (see recipe generate).
     :param custom: Name of a custom recipe from the custom recipes directory
         (~/.local/pdf-helper/recipes, see PDF_HELPER_RECIPES_DIR).
-    :param input: Main input file, bound to the {input} placeholder.
+    :param input: Main input file(s), bound to the {input} placeholder. Repeat for
+        multiple files; a bare {input} in a step list then expands to every file.
     :param output: Main output file, bound to the {output} placeholder.
     :param defines: Extra key=value bindings for {placeholders} in the recipe. Repeat
         the flag for multiple bindings.
@@ -658,9 +659,11 @@ def run_recipe_entry_point(
     if verbose:
         log21.basic_config(level=log21.INFO)
 
-    bindings: dict[str, str] = {}
+    bindings: dict[str, str | list[str]] = {}
     if input is not None:
-        bindings['input'] = str(input)
+        picked = [input] if isinstance(input, Path) else list(input)
+        paths = [str(item) for item in picked]
+        bindings['input'] = paths[0] if len(paths) == 1 else paths
     if output is not None:
         bindings['output'] = str(output)
     for define in defines or []:

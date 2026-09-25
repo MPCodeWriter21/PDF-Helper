@@ -340,6 +340,21 @@ input (e.g. `output: "{input.stem}-pages"`). Defaults may reference other
 placeholders, so `- output: "{input.stem}-stamped-pages"` works as an
 overridable default.
 
+Repeat `--input` to pass multiple files as one array input: a bare
+`{input}` item inside a step list (e.g. bundle `inputs: ["{input}"]`)
+expands to every file. Array inputs need scalar outputs (path attributes
+like `{input.stem}` and embedding in longer strings are rejected with a
+clear error):
+
+```bash
+# E.g. Bundle two images, then stamp a label on every page
+pdf-helper recipe run stamp-on-images.yaml --input a.png --input b.png \
+    --output stamped.pdf --defines label=DRAFT
+```
+
+See [`examples/recipes/stamp-on-images.yaml`](examples/recipes) for the
+full recipe.
+
 Page selections use comma-separated items where `start:end` selects an
 inclusive range: `1:3,6` means pages 1, 2, 3 and 6. Numbers are 1-based
 (`0` is rejected), and negatives count back from the last page, so `5:-2`

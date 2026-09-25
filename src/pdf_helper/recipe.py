@@ -121,7 +121,14 @@ class Context:
         self.settings = recipe.get("settings", {})
         self.outputs: dict[str, str] = {}
         self.resolved_inputs: dict[str, object] = {}
-        self.bindings = {str(k): str(v) for k, v in (bindings or {}).items()}
+        self.bindings: dict[str, str | list[str]] = {
+            str(key): (
+                [str(item) for item in val]
+                if isinstance(val, (list, tuple))
+                else str(val)
+            )
+            for key, val in (bindings or {}).items()
+        }
         self._resolve_inputs()
         self._validate_parameters()
 
@@ -174,14 +181,21 @@ class Context:
             name, attr = match.group(1), match.group(2)
             if name not in self.bindings:
                 return match.group(0)
+            bound = self.bindings[name]
+            if isinstance(bound, list):
+                raise RecipeError(
+                    f"Placeholder '{{{name}}}' holds {len(bound)} inputs and only "
+                    f"expands as a bare '{{{name}}}' inside a list (e.g. bundle "
+                    "'inputs:'). It cannot be embedded in a longer string."
+                )
             if attr is not None:
                 if attr not in self.PATH_ATTRS:
                     raise RecipeError(
                         f"Unknown placeholder attribute '{{{name}.{attr}}}': "
                         f"expected one of {', '.join(self.PATH_ATTRS)}."
                     )
-                return str(getattr(Path(self.bindings[name]), attr))
-            return self.bindings[name]
+                return str(getattr(Path(bound), attr))
+            return bound
 
         return re.sub(
             r"\{([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?\}",
@@ -191,6 +205,22 @@ class Context:
 
     def resolve(self, value: object) -> object:
         if isinstance(value, str):
+            bare = re.fullmatch(
+                r"\{([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?\}",
+                value,
+            )
+            if bare is not None:
+                name, attr = bare.group(1), bare.group(2)
+                bound = self.bindings.get(name)
+                if isinstance(bound, list):
+                    if attr is not None:
+                        raise RecipeError(
+                            f"Placeholder '{{{name}.{attr}}}' needs a single file, "
+                            f"but '{name}' holds {len(bound)} inputs. Pass one "
+                            f"--input for path attributes, or reference '{name}' "
+                            "bare inside a list."
+                        )
+                    return list(bound)
             # Defaults may reference other placeholders, so substitute to a
             # fixpoint; leftovers are reported below.
             for _ in range(10):
@@ -231,7 +261,14 @@ class Context:
                 value["path"] = self.resolve(value["path"])
             return value
         if isinstance(value, list):
-            return [self.resolve(item) for item in value]
+            resolved: list = []
+            for item in value:
+                item_resolved = self.resolve(item)
+                if isinstance(item_resolved, list):
+                    resolved.extend(item_resolved)
+                else:
+                    resolved.append(item_resolved)
+            return resolved
         return value
 
     def ensure_parent(self, path: str) -> None:
@@ -260,7 +297,15 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
     has_page_selection = any(isinstance(s, dict) and "pages" in s for s in inputs)
 
     if not has_page_selection:
-        resolved = [ctx.resolve(s) for s in inputs]
+        resolved: list = []
+        for item in inputs:
+            item_resolved = ctx.resolve(item)
+            if isinstance(item_resolved, list):
+                # A bare '{name}' expands an array binding (run_recipe already
+                # flattens these; this covers direct handler calls too).
+                resolved.extend(item_resolved)
+            else:
+                resolved.append(item_resolved)
         log21.info(f"Bundling {len(resolved)} files...")
         _bundle(resolved, output, password)
         return output
@@ -273,6 +318,12 @@ def _handle_bundle(ctx: Context, step: dict) -> str:
             _import_into_writer(writer, path, password)
         elif isinstance(spec, dict):
             path = ctx.resolve(spec["path"])
+            if isinstance(path, list):
+                raise RecipeError(
+                    "Bundle 'path' must be a single file, but "
+                    f"'{spec['path']}' expanded to {len(path)} inputs. Reference "
+                    "array inputs as bare items of 'inputs:' instead."
+                )
             pages_spec = spec.get("pages")
             if pages_spec and str(path).lower().endswith(".pdf"):
                 from .utils import normalize_page_numbers
@@ -607,6 +658,12 @@ def run_recipe(recipe_path: str | Path, bindings: dict | None = None) -> None:
             output_path = step.get("output")
             if output_path:
                 resolved = ctx.resolve(output_path)
+                if isinstance(resolved, list):
+                    raise RecipeError(
+                        f"Step '{step_id}' output must be a single file, but "
+                        f"'{output_path}' expanded to {len(resolved)} inputs. "
+                        "Array bindings only expand inside a list."
+                    )
                 if os.path.exists(resolved) and not overwrite:
                     raise RecipeError(
                         f"Output '{resolved}' already exists "

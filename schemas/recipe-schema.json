@@ -131,7 +131,7 @@
           },
           "inputs": {
             "type": "array",
-            "description": "Multiple input files (used by bundle operation)",
+            "description": "Multiple input files (used by bundle operation); a bare '{name}' item expands an array binding (repeated --input flags) to multiple entries",
             "items": {
               "oneOf": [
                 { "type": "string" },

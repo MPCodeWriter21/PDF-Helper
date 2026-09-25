@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `replace_watermark` steps, `watermark add/replace --font-size`, and
   `examples/recipes/watermark-relative-size.yaml`
 
+- Array recipe inputs: repeat `recipe run --input` to bind `{input}` to
+  multiple files; a bare `{input}` in a step list (e.g. bundle `inputs:`)
+  expands to every file, resolved per page where applicable. Scalar path
+  attributes and string embedding stay single-file and fail loudly on
+  arrays. Adds `examples/recipes/stamp-on-images.yaml` (bundle images,
+  then watermark)
+
 ### Fixed
 
 - `set_metadata`/`clear_metadata` on an encrypted PDF no longer silently
