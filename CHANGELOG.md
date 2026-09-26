@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Unreleased]
 ------------
 
+[0.9.0] - 2026-09-26
+--------------------
+
 ### Added
 
 - Text watermark `font_size` accepts page-relative percents (`"50%"`):
